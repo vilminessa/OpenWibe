@@ -359,25 +359,27 @@ export function RoadmapView(props: { session: MountedSession }): JSX.Element {
           selected={selectedStage()}
           onSelect={selectStage}
           orientation={orientation()}
-          expanded={graphExpanded()}
+          expanded={graphExpanded() || !listShown()}
         />
       </Show>
 
-      <div class="ow-roadmap-filters">
-        <For each={STAGE_FILTERS}>
-          {(candidate) => (
-            <button
-              type="button"
-              class="ow-roadmap-chip"
-              data-active={filter() === candidate ? "true" : "false"}
-              onClick={() => setFilter(candidate)}
-            >
-              {t(`roadmap.filter.${candidate}`)}
-              <span class="ow-roadmap-chip-count">{count(candidate)}</span>
-            </button>
-          )}
-        </For>
-      </div>
+      <Show when={listShown()}>
+        <div class="ow-roadmap-filters">
+          <For each={STAGE_FILTERS}>
+            {(candidate) => (
+              <button
+                type="button"
+                class="ow-roadmap-chip"
+                data-active={filter() === candidate ? "true" : "false"}
+                onClick={() => setFilter(candidate)}
+              >
+                {t(`roadmap.filter.${candidate}`)}
+                <span class="ow-roadmap-chip-count">{count(candidate)}</span>
+              </button>
+            )}
+          </For>
+        </div>
+      </Show>
 
       <Show when={readError()}>
         {(error) => (
