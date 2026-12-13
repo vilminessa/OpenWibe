@@ -5,7 +5,9 @@ import { createMemo, Index, onCleanup, Show } from "solid-js"
 import { createStore } from "solid-js/store"
 import type { FileChange } from "../git"
 import { normalizePath } from "../worktrees"
+import type { ChangeTotals } from "./rows"
 import {
+  directoryTotals,
   entryName,
   entryPath,
   entryRelative,
@@ -101,6 +103,9 @@ function ApiTree(props: GitTreeProps): JSX.Element {
     last: boolean
   }
 
+  /** Line totals per directory, looked up by a row's normalized path. */
+  const totals = createMemo(() => directoryTotals(props.changes))
+
   const rows = createMemo<Row[]>(() => {
     const result: Row[] = []
     const visit = (path: string, guides: readonly boolean[]): void => {
@@ -143,6 +148,7 @@ function ApiTree(props: GitTreeProps): JSX.Element {
               expanded={row().type === "directory" ? expanded[key(row().path)] === true : undefined}
               active={props.selected === row().path}
               change={matchChange(props.changes, row().path)}
+              totals={row().type === "directory" ? totals().get(normalizePath(row().path)) : undefined}
               detail={state()?.loading === true ? "…" : state()?.error}
               detailError={state()?.loading !== true && state()?.error !== undefined}
               onClick={() => {
@@ -224,11 +230,18 @@ function TreeRow(props: {
   expanded?: boolean
   active?: boolean
   change?: FileChange
+  totals?: ChangeTotals
   detail?: string
   detailError?: boolean
   onClick: () => void
 }): JSX.Element {
   const color = () => changeColor(props.change)
+  /** The directory totals worth showing: nothing for a directory with only zero counts. */
+  const totals = (): ChangeTotals | undefined => {
+    const value = props.totals
+    if (value === undefined || (value.additions === 0 && value.deletions === 0)) return undefined
+    return value
+  }
   return (
     <button
       type="button"
@@ -258,9 +271,25 @@ function TreeRow(props: {
           {(change) => (
             <>
               <span class="ow-tree-change-letter">{statusLetter(change().status)}</span>
-              <span class="ow-tree-change-count">{change().additions > 0 ? `+${change().additions}` : ""}</span>
-              <span class="ow-tree-change-count">{change().deletions > 0 ? `−${change().deletions}` : ""}</span>
+              <span class="ow-tree-change-count ow-tree-change-add">
+                {change().additions > 0 ? `+${change().additions}` : ""}
+              </span>
+              <span class="ow-tree-change-count ow-tree-change-del">
+                {change().deletions > 0 ? `−${change().deletions}` : ""}
+              </span>
             </>
+          )}
+        </Show>
+        <Show when={totals()}>
+          {(value) => (
+            <span class="ow-tree-change-total">
+              <span class="ow-tree-change-count ow-tree-change-add">
+                {value().additions > 0 ? `+${value().additions}` : ""}
+              </span>
+              <span class="ow-tree-change-count ow-tree-change-del">
+                {value().deletions > 0 ? `−${value().deletions}` : ""}
+              </span>
+            </span>
           )}
         </Show>
       </span>

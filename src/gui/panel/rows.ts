@@ -138,6 +138,38 @@ export function matchChange(changes: ReadonlyMap<string, FileChange>, path: stri
   return changes.get(normalizePath(path))
 }
 
+/** A directory's summed line counts: the additions and deletions of every changed file under it. */
+export interface ChangeTotals {
+  additions: number
+  deletions: number
+}
+
+/**
+ * Line totals per directory: every changed file adds its additions and deletions to each of its parent segments
+ * (`src/gui/x.ts` counts under `src` and `src/gui`). Keys are normalized like the tree's row paths (forward
+ * slashes, lower case, no trailing separator), so a directory row matches whatever spelling the VCS used. A file
+ * at the root has no parent and adds no entries.
+ */
+export function directoryTotals(changes: ReadonlyMap<string, FileChange>): Map<string, ChangeTotals> {
+  const totals = new Map<string, ChangeTotals>()
+  for (const [file, change] of changes) {
+    const segments = normalizePath(file)
+      .split("/")
+      .filter((segment) => segment !== "" && segment !== ".")
+    // The last segment is the file itself; every prefix before it is a directory containing it.
+    for (let depth = 1; depth < segments.length; depth += 1) {
+      const directory = segments.slice(0, depth).join("/")
+      const current = totals.get(directory)
+      if (current === undefined) totals.set(directory, { additions: change.additions, deletions: change.deletions })
+      else {
+        current.additions += change.additions
+        current.deletions += change.deletions
+      }
+    }
+  }
+  return totals
+}
+
 /** The single letter a change shows: A, M or D. */
 export function statusLetter(status: FileChange["status"]): "A" | "M" | "D" {
   if (status === "added") return "A"

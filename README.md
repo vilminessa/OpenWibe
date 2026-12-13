@@ -1,6 +1,6 @@
 # OpenWibe
 
-A GUI plugin for OpenCode Desktop (OpenCode V2): it shows how many subagents are running across the project and adds a side panel with agents and git views.
+A GUI plugin for OpenCode Desktop (OpenCode V2): it shows how many subagents are running across the project and adds a floating widget and a side panel with agents, git and commit graph views.
 
 OpenWibe is built against the experimental GUI plugin API (`@opencode/plugin/gui`).
 
@@ -9,10 +9,11 @@ OpenWibe is built against the experimental GUI plugin API (`@opencode/plugin/gui
 - **Running-subagent counter**, shown in the session header, at the end of the side panel's tab strip, and in the titlebar pill. The titlebar pill is always visible for an open session (even at zero) and toggles the OpenWibe widget.
 
   The count covers the whole project, not just the current session: it walks the project's root sessions, reads their subagent jobs from the server's synced data, and counts each job once. It updates reactively with the server data; nothing is polled.
-- **Floating widget** docked in the bottom-left corner of the main window (the same overlay mechanic as `opencode-quota-desktop`): a draggable, collapsible card with the Agents and Git views, plus a launcher pill when it is closed. Its position, open state, collapsed state and active tab are stored globally.
-- **Side panel** (`wibe`, right side) with the same two tabs, kept as an alternative entry point:
+- **Floating widget** docked in the bottom-left corner of the main window (the same overlay mechanic as `opencode-quota-desktop`): a draggable, collapsible card with the Agents, Git and Graph views, plus a launcher pill when it is closed. Its position, open state, collapsed state and active tab are stored globally.
+- **Side panel** (`wibe`, right side) with the same three tabs, kept as an alternative entry point:
   - **Agents** — the project's worktrees with their current branches, and running subagents grouped by worktree (activities outside every worktree get a group of their own). Click a subagent to open its session.
-  - **Git** — a worktree selector, a lazy file tree with VCS change markers (added / modified / deleted) and a summary, and a detail view with the selected file's diff.
+  - **Git** — a worktree selector, a lazy file tree with VCS change markers (added / modified / deleted) plus per-file and per-directory `+add −del` totals, a summary, and a detail view with the selected file's diff.
+  - **Graph** — the commit history drawn as a lane graph, with a switch between all branches and the current branch, ref badges, author, relative time and paged loading.
 - Panel launchers in the panel's "+" menu, an `Open the OpenWibe panel` command, and a `Toggle the OpenWibe widget` command in the command palette.
 - English and Russian UI (i18n `en` / `ru`).
 
@@ -78,6 +79,13 @@ src/
       store.ts            global widget state (position, open, tab)
       style.ts            widget CSS
       place.ts            viewport clamping
+    graph/
+      GraphView.tsx       commit graph tab
+      contract.ts         Ipc contract for git log
+      main.ts             main-process provider that runs git
+      log.ts              git log arguments and parsing
+      lanes.ts            lane layout for the graph
+      graph-style.ts      graph CSS
     panel/
       AgentsView.tsx
       GitView.tsx
@@ -101,6 +109,7 @@ The build outputs a single CommonJS GUI bundle, `dist/gui-experimental.cjs`, exp
 - **Counter.** `counts.ts` reads the job list of each root session of the project (the list already covers the session's subtree), keeps running subagent jobs that have a child session, counts each job once by its ID, and files it under the most specific worktree containing the child session's directory. The header badge, the tab-strip badge and the titlebar pill all render the same aggregation.
 - **Panel.** `register-panel.tsx` registers a `Panel` in the `side` region (id `wibe`, width 380) with the Agents and Git tabs; on narrow screens the host shows a mobile view with a local tab switcher. Worktree lists are cached per project (keyed by server) for 30 seconds and shared between the views; git status requests follow a debounced worktree selection and run only while the tab is visible.
 - **Widget.** `register-widget.tsx` renders `WibeWidget` from the `window.bottom` slot as a `position: fixed` overlay, like the quota card of `opencode-quota-desktop`. The card is dragged by its header, clamped to the viewport on resize, state changes and content growth, and its state lives in a global `Store`. Outside the side panel the `useOptionalPanel` helper reports the panel as visible, so the reused Git and Agents views keep working.
+- **Graph.** The GUI part has no access to the filesystem, so the commit history is read in the desktop app's main process: `graph/main.ts` implements the `openwibe.gitlog` Ipc contract with `execFile("git", [...])` (argument array, no shell) and the window calls it with `ctx.main(GitLog)`. `graph/lanes.ts` assigns each commit a lane so the drawn lines stay continuous between rows.
 
 ## Limitations
 

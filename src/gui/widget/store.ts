@@ -8,10 +8,10 @@ export const WidgetSchema = Schema.Struct({
   placed: Schema.Boolean,
   open: Schema.Boolean,
   collapsed: Schema.Boolean,
-  tab: Schema.Literals(["git", "agents"]),
+  tab: Schema.Literals(["git", "agents", "graph"]),
 })
 
-/** The saved widget state; `tab` is one of the two views the card switches between. */
+/** The saved widget state; `tab` is one of the three views the card switches between. */
 export type WidgetState = (typeof WidgetSchema)["Type"]
 
 /** A view of the widget card. */

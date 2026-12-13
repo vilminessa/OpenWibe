@@ -4,6 +4,7 @@ import type { JSX } from "solid-js"
 import { createEffect, createMemo, createSignal, Match, on, onCleanup, Show, Switch } from "solid-js"
 import { SubagentBadge } from "../components/SubagentBadge"
 import { readProjectCounts } from "../counts"
+import { GraphView } from "../graph/GraphView"
 import { AgentsView } from "../panel/AgentsView"
 import { GitView } from "../panel/GitView"
 import { projectSource } from "../project"
@@ -26,7 +27,7 @@ interface DragOrigin {
 }
 
 /**
- * The floating OpenWibe widget: a draggable card with the agents and git views, and a launcher pill with the
+ * The floating OpenWibe widget: a draggable card with the agents, git and graph views, and a launcher pill with the
  * running-subagent count while the card is closed. It docks to the bottom-left corner until the user drags it, and
  * keeps its place, view and state in the plugin's global store.
  */
@@ -263,6 +264,14 @@ export function WibeWidget(props: { widget: Persisted<WidgetState, WidgetState> 
               >
                 {ctx.t("panel.git")}
               </button>
+              <button
+                type="button"
+                class="ow-widget-tab"
+                data-active={tab() === "graph" ? "true" : "false"}
+                onClick={() => showTab("graph")}
+              >
+                {ctx.t("panel.graph")}
+              </button>
             </div>
             <span class="ow-widget-spacer" />
             <ctx.ui.IconButton
@@ -287,6 +296,9 @@ export function WibeWidget(props: { widget: Persisted<WidgetState, WidgetState> 
                   <Switch>
                     <Match when={tab() === "git"}>
                       <GitView session={current} />
+                    </Match>
+                    <Match when={tab() === "graph"}>
+                      <GraphView session={current} />
                     </Match>
                     <Match when={tab() === "agents"}>
                       <AgentsView session={current} />

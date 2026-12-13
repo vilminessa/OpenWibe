@@ -6,6 +6,7 @@ import type { SubagentActivity } from "../subagents"
 import {
   diffLineKind,
   diffLines,
+  directoryTotals,
   entryName,
   entryPath,
   entryRelative,
@@ -189,6 +190,50 @@ describe("normalizeChanges and matchChange", () => {
     const changes = normalizeChanges(new Map([["Src\\A.ts", change]]))
     expect(matchChange(changes, "src/a.ts")).toBe(change)
     expect(matchChange(changes, "src/b.ts")).toBeUndefined()
+  })
+})
+
+describe("directoryTotals", () => {
+  const change = (additions: number, deletions: number): FileChange => ({ status: "modified", additions, deletions })
+
+  test("is empty without changes", () => {
+    expect(directoryTotals(new Map()).size).toBe(0)
+  })
+
+  test("adds no entries for a file at the root", () => {
+    expect(directoryTotals(new Map([["a.ts", change(3, 1)]])).size).toBe(0)
+  })
+
+  test("sums a nested file into every parent", () => {
+    const totals = directoryTotals(new Map([["src/gui/x.ts", change(5, 2)]]))
+    expect(totals.get("src")).toEqual({ additions: 5, deletions: 2 })
+    expect(totals.get("src/gui")).toEqual({ additions: 5, deletions: 2 })
+    expect(totals.size).toBe(2)
+  })
+
+  test("sums several files of one directory", () => {
+    const totals = directoryTotals(
+      new Map([
+        ["src/a.ts", change(1, 2)],
+        ["src/b.ts", change(3, 4)],
+        ["src/gui/c.ts", change(10, 20)],
+      ]),
+    )
+    expect(totals.get("src")).toEqual({ additions: 14, deletions: 26 })
+    expect(totals.get("src/gui")).toEqual({ additions: 10, deletions: 20 })
+  })
+
+  test("merges spellings that differ in case or separators", () => {
+    const totals = directoryTotals(
+      new Map([
+        ["Src\\Gui\\A.ts", change(1, 2)],
+        ["src/gui/b.ts", change(3, 4)],
+        ["SRC//other/./c.ts", change(5, 6)],
+      ]),
+    )
+    expect(totals.get("src")).toEqual({ additions: 9, deletions: 12 })
+    expect(totals.get("src/gui")).toEqual({ additions: 4, deletions: 6 })
+    expect(totals.get("src/other")).toEqual({ additions: 5, deletions: 6 })
   })
 })
 

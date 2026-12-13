@@ -161,6 +161,20 @@ export const TREE_STYLE = `
   white-space: nowrap;
 }
 
+/* A directory's right column shows totals, not one file's change: tighter cells leave its name more room. */
+.ow-tree-name-dir ~ .ow-tree-change {
+  gap: 0.15em;
+  min-width: 0;
+}
+
+.ow-tree-name-dir ~ .ow-tree-change .ow-tree-change-count {
+  min-width: 1.8em;
+}
+
+.ow-tree-name-dir ~ .ow-tree-change .ow-tree-change-total {
+  gap: 0.15em;
+}
+
 .ow-tree-change-letter {
   width: 1.1em;
   font-weight: 600;
@@ -171,6 +185,21 @@ export const TREE_STYLE = `
   min-width: 2.2em;
   text-align: right;
   opacity: 0.85;
+}
+
+.ow-tree-change-add {
+  color: #2e9e5b;
+}
+
+.ow-tree-change-del {
+  color: #d05050;
+}
+
+.ow-tree-change-total {
+  display: inline-flex;
+  justify-content: flex-end;
+  gap: 0.3em;
+  opacity: 0.6;
 }
 
 .ow-tree-row-service {

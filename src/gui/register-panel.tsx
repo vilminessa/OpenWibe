@@ -3,6 +3,8 @@ import { Command, MenuItem, Panel, Style } from "@opencode/plugin/gui"
 import type { JSX } from "solid-js"
 import { createSignal, Match, Show, Switch } from "solid-js"
 import { readProjectCounts } from "./counts"
+import { GRAPH_STYLE } from "./graph/graph-style"
+import { GraphView } from "./graph/GraphView"
 import { AgentsTabLabel, AgentsView } from "./panel/AgentsView"
 import { GitView } from "./panel/GitView"
 import { projectSource } from "./panel/rows"
@@ -11,6 +13,7 @@ import { TREE_STYLE } from "./panel/tree-style"
 const PANEL = "wibe"
 const AGENTS = "agents"
 const GIT = "git"
+const GRAPH = "graph"
 
 /** Opens one of the panel's tabs in the routed session, when there is one. */
 function openPanel(ctx: Context, tab: string): void {
@@ -19,8 +22,8 @@ function openPanel(ctx: Context, tab: string): void {
 }
 
 /**
- * The narrow-screen view of the panel: one view for the whole panel, with a small switcher between the agents and
- * git tabs. The host passes a tab with the panel's id here, so the two views are chosen locally.
+ * The narrow-screen view of the panel: one view for the whole panel, with a small switcher between the agents, git
+ * and graph tabs. The host passes a tab with the panel's id here, so the views are chosen locally.
  */
 function MobilePanel(props: { ctx: Context; session: MountedSession }): JSX.Element {
   const [tab, setTab] = createSignal(AGENTS)
@@ -39,11 +42,17 @@ function MobilePanel(props: { ctx: Context; session: MountedSession }): JSX.Elem
         <button type="button" onClick={() => setTab(GIT)} style={chip(GIT)}>
           {props.ctx.t("panel.git")}
         </button>
+        <button type="button" onClick={() => setTab(GRAPH)} style={chip(GRAPH)}>
+          {props.ctx.t("panel.graph")}
+        </button>
       </div>
       <div style="flex:1;min-height:0;display:flex;flex-direction:column">
         <Switch>
           <Match when={tab() === GIT}>
             <GitView session={props.session} />
+          </Match>
+          <Match when={tab() === GRAPH}>
+            <GraphView session={props.session} />
           </Match>
           <Match when={tab() === AGENTS}>
             <AgentsView session={props.session} />
@@ -55,11 +64,12 @@ function MobilePanel(props: { ctx: Context; session: MountedSession }): JSX.Elem
 }
 
 /**
- * Registers the OpenWibe panel with its agents and git tabs, the launchers of the + menu, and the palette command
- * that opens the agents tab. Tab objects are created once and returned unchanged, as the host requires.
+ * Registers the OpenWibe panel with its agents, git and graph tabs, the launchers of the + menu, and the palette
+ * command that opens the agents tab. Tab objects are created once and returned unchanged, as the host requires.
  */
 export function registerPanel(ctx: Context): void {
   ctx.add(Style, TREE_STYLE)
+  ctx.add(Style, GRAPH_STYLE)
   const tabs: Record<string, PanelTab> = {
     [AGENTS]: {
       id: AGENTS,
@@ -75,6 +85,14 @@ export function registerPanel(ctx: Context): void {
         return ctx.t("panel.git")
       },
       label: () => <span>{ctx.t("panel.git")}</span>,
+      closable: "hover",
+    },
+    [GRAPH]: {
+      id: GRAPH,
+      get title() {
+        return ctx.t("panel.graph")
+      },
+      label: () => <span>{ctx.t("panel.graph")}</span>,
       closable: "hover",
     },
   }
@@ -109,6 +127,11 @@ export function registerPanel(ctx: Context): void {
             {(session) => <GitView session={session} />}
           </Show>
         </Match>
+        <Match when={props.tab.id === GRAPH}>
+          <Show when={props.session} keyed>
+            {(session) => <GraphView session={session} />}
+          </Show>
+        </Match>
       </Switch>
     ),
   })
@@ -138,6 +161,19 @@ export function registerPanel(ctx: Context): void {
       icon: "branch",
       opened: ctx.layout.state(`${ctx.id}:${GIT}`, session) !== "closed",
       run: () => openPanel(ctx, GIT),
+    }
+  })
+
+  ctx.add(MenuItem, (): MenuItem | undefined => {
+    const session = ctx.sessions.current()
+    if (session === undefined) return undefined
+    return {
+      menu: "session.panel",
+      id: GRAPH,
+      title: ctx.t("panel.graph"),
+      icon: "branch-out",
+      opened: ctx.layout.state(`${ctx.id}:${GRAPH}`, session) !== "closed",
+      run: () => openPanel(ctx, GRAPH),
     }
   })
 
