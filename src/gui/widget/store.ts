@@ -16,7 +16,7 @@ export const WidgetSchema = Schema.Struct({
   placed: Schema.Boolean,
   open: Schema.Boolean,
   collapsed: Schema.Boolean,
-  tab: Schema.Literals(["git", "agents", "graph", "settings"]),
+  tab: Schema.Literals(["git", "agents", "graph", "roadmap", "settings"]),
   width: Schema.optional(Schema.Number),
   height: Schema.optional(Schema.Number),
   snap: Schema.optional(Schema.Literals(["left", "right"])),

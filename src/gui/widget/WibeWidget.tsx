@@ -9,6 +9,7 @@ import { GraphView } from "../graph/GraphView"
 import { AgentsView } from "../panel/AgentsView"
 import { GitView } from "../panel/GitView"
 import { projectSource } from "../project"
+import { RoadmapView } from "../roadmap/RoadmapView"
 import type { SettingsState } from "../settings/store"
 import { SettingsView } from "../settings/SettingsView"
 import type { PointerSample, Size, WidgetSnap } from "./place"
@@ -508,6 +509,14 @@ export function WibeWidget(props: {
               <button
                 type="button"
                 class="ow-widget-tab"
+                data-active={tab() === "roadmap" ? "true" : "false"}
+                onClick={() => showTab("roadmap")}
+              >
+                <span class="ow-widget-tab-label">{t("panel.roadmap")}</span>
+              </button>
+              <button
+                type="button"
+                class="ow-widget-tab"
                 data-active={tab() === "settings" ? "true" : "false"}
                 onClick={() => showTab("settings")}
               >
@@ -550,6 +559,9 @@ export function WibeWidget(props: {
                       </Match>
                       <Match when={tab() === "graph"}>
                         <GraphView session={current} />
+                      </Match>
+                      <Match when={tab() === "roadmap"}>
+                        <RoadmapView session={current} />
                       </Match>
                       <Match when={tab() === "agents"}>
                         <AgentsView session={current} />

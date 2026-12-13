@@ -10,12 +10,15 @@ import { AgentsTabLabel, AgentsView } from "./panel/AgentsView"
 import { GitView } from "./panel/GitView"
 import { projectSource } from "./panel/rows"
 import { TREE_STYLE } from "./panel/tree-style"
+import { RoadmapView } from "./roadmap/RoadmapView"
+import { ROADMAP_STYLE } from "./roadmap/style"
 import { STATS_STYLE } from "./stats/style"
 
 const PANEL = "wibe"
 const AGENTS = "agents"
 const GIT = "git"
 const GRAPH = "graph"
+const ROADMAP = "roadmap"
 
 /** Opens one of the panel's tabs in the routed session, when there is one. */
 function openPanel(ctx: Context, tab: string): void {
@@ -24,8 +27,8 @@ function openPanel(ctx: Context, tab: string): void {
 }
 
 /**
- * The narrow-screen view of the panel: one view for the whole panel, with a small switcher between the agents, git
- * and graph tabs. The host passes a tab with the panel's id here, so the views are chosen locally.
+ * The narrow-screen view of the panel: one view for the whole panel, with a small switcher between the agents, git,
+ * graph and roadmap tabs. The host passes a tab with the panel's id here, so the views are chosen locally.
  */
 function MobilePanel(props: { session: MountedSession }): JSX.Element {
   const [tab, setTab] = createSignal(AGENTS)
@@ -47,6 +50,9 @@ function MobilePanel(props: { session: MountedSession }): JSX.Element {
         <button type="button" onClick={() => setTab(GRAPH)} style={chip(GRAPH)}>
           {t("panel.graph")}
         </button>
+        <button type="button" onClick={() => setTab(ROADMAP)} style={chip(ROADMAP)}>
+          {t("panel.roadmap")}
+        </button>
       </div>
       <div style="flex:1;min-height:0;display:flex;flex-direction:column">
         <Switch>
@@ -55,6 +61,9 @@ function MobilePanel(props: { session: MountedSession }): JSX.Element {
           </Match>
           <Match when={tab() === GRAPH}>
             <GraphView session={props.session} />
+          </Match>
+          <Match when={tab() === ROADMAP}>
+            <RoadmapView session={props.session} />
           </Match>
           <Match when={tab() === AGENTS}>
             <AgentsView session={props.session} />
@@ -66,12 +75,14 @@ function MobilePanel(props: { session: MountedSession }): JSX.Element {
 }
 
 /**
- * Registers the OpenWibe panel with its agents, git and graph tabs, the launchers of the + menu, and the palette
- * command that opens the agents tab. Tab objects are created once and returned unchanged, as the host requires.
+ * Registers the OpenWibe panel with its agents, git, graph and roadmap tabs, the launchers of the + menu, and the
+ * palette command that opens the agents tab. Tab objects are created once and returned unchanged, as the host
+ * requires.
  */
 export function registerPanel(ctx: Context): void {
   ctx.add(Style, TREE_STYLE)
   ctx.add(Style, GRAPH_STYLE)
+  ctx.add(Style, ROADMAP_STYLE)
   ctx.add(Style, STATS_STYLE)
   const tabs: Record<string, PanelTab> = {
     [AGENTS]: {
@@ -96,6 +107,14 @@ export function registerPanel(ctx: Context): void {
         return t("panel.graph")
       },
       label: () => <span>{t("panel.graph")}</span>,
+      closable: "hover",
+    },
+    [ROADMAP]: {
+      id: ROADMAP,
+      get title() {
+        return t("panel.roadmap")
+      },
+      label: () => <span>{t("panel.roadmap")}</span>,
       closable: "hover",
     },
   }
@@ -133,6 +152,11 @@ export function registerPanel(ctx: Context): void {
         <Match when={props.tab.id === GRAPH}>
           <Show when={props.session} keyed>
             {(session) => <GraphView session={session} />}
+          </Show>
+        </Match>
+        <Match when={props.tab.id === ROADMAP}>
+          <Show when={props.session} keyed>
+            {(session) => <RoadmapView session={session} />}
           </Show>
         </Match>
       </Switch>
@@ -177,6 +201,19 @@ export function registerPanel(ctx: Context): void {
       icon: "branch-out",
       opened: ctx.layout.state(`${ctx.id}:${GRAPH}`, session) !== "closed",
       run: () => openPanel(ctx, GRAPH),
+    }
+  })
+
+  ctx.add(MenuItem, (): MenuItem | undefined => {
+    const session = ctx.sessions.current()
+    if (session === undefined) return undefined
+    return {
+      menu: "session.panel",
+      id: ROADMAP,
+      title: t("panel.roadmap"),
+      icon: "checklist",
+      opened: ctx.layout.state(`${ctx.id}:${ROADMAP}`, session) !== "closed",
+      run: () => openPanel(ctx, ROADMAP),
     }
   })
 

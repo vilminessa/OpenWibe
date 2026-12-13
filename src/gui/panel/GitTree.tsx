@@ -1,4 +1,5 @@
 import type { FileSystemEntry } from "@opencode/client/promise"
+import type { Data } from "@opencode/client/solid"
 import type { MountedSession } from "@opencode/plugin/gui"
 import { createKeyed, usePlugin } from "@opencode/plugin/gui"
 import type { JSX } from "solid-js"
@@ -37,12 +38,17 @@ export interface FileEvent {
  * listener filters both by name and reads the shared payload.
  */
 export function subscribeFileEvents(session: MountedSession, handler: (event: FileEvent) => void): () => void {
-  return session.server.data.listen((event) => {
+  return subscribeFileEventsOf(session.server.data, handler)
+}
+
+/** The same subscription on a server data store, for views that follow a restarted server's new store. */
+export function subscribeFileEventsOf(data: Data, handler: (event: FileEvent) => void): () => void {
+  return data.listen((event) => {
     const name: string = event.name
     if (name !== "file.edited" && name !== "filesystem.changed") return
-    const data = event.details.data
-    if (!("file" in data)) return
-    handler({ file: data.file, directory: event.details.location?.directory })
+    const details = event.details.data
+    if (!("file" in details)) return
+    handler({ file: details.file, directory: event.details.location?.directory })
   })
 }
 
