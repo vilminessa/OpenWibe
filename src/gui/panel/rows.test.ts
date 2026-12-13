@@ -1,10 +1,10 @@
 /// <reference types="bun" />
 import { describe, expect, test } from "bun:test"
 import type { FileChange } from "../git"
-import { OUTSIDE_WORKTREE } from "../counts"
 import type { SubagentActivity } from "../subagents"
 import {
   activityLabel,
+  cacheKeysForFile,
   deltaTransition,
   diffLineKind,
   diffLines,
@@ -13,19 +13,22 @@ import {
   entryPath,
   entryRelative,
   errorMessage,
-  groupActivities,
+  fileInDirectory,
   mergeWorktrees,
   normalizeChanges,
   projectSource,
+  resolvePath,
   shouldReset,
   sortActivities,
   statusLetter,
   treeCells,
   treeChildGuides,
   treeEntryPath,
+  visibleBuckets,
   withCurrentWorktree,
   worktreeLabel,
   matchChange,
+  type WorktreeBucket,
 } from "./rows"
 
 function activity(jobID: string, agent?: string, description?: string, directory?: string): SubagentActivity {
@@ -133,29 +136,37 @@ describe("sortActivities", () => {
   })
 })
 
-describe("groupActivities", () => {
-  const worktrees = ["C:/proj", "C:/proj/wt-a"]
-
-  test("files each activity under the most specific worktree", () => {
-    const groups = groupActivities(
-      [activity("root", undefined, undefined, "C:/proj/src"), activity("nested", undefined, undefined, "C:/proj/wt-a/x")],
-      worktrees,
-    )
-    expect(groups.get("C:/proj")?.map((entry) => entry.jobID)).toEqual(["root"])
-    expect(groups.get("C:/proj/wt-a")?.map((entry) => entry.jobID)).toEqual(["nested"])
+describe("visibleBuckets", () => {
+  const bucket = (directory: string, ...activities: SubagentActivity[]): WorktreeBucket => ({
+    directory,
+    activities,
   })
 
-  test("keeps every worktree bucket and adds the outside one only when needed", () => {
-    const empty = groupActivities([], worktrees)
-    expect([...empty.keys()]).toEqual(worktrees)
-
-    const outside = groupActivities([activity("out", undefined, undefined, "D:/other")], worktrees)
-    expect(outside.get(OUTSIDE_WORKTREE)?.map((entry) => entry.jobID)).toEqual(["out"])
+  test("merges the only worktree when nothing runs outside it", () => {
+    const only = bucket("C:/proj", activity("a"), activity("b"))
+    expect(visibleBuckets([only], [])).toEqual({ single: only, outside: [] })
   })
 
-  test("puts activities without a directory outside", () => {
-    const groups = groupActivities([activity("unknown")], worktrees)
-    expect(groups.get(OUTSIDE_WORKTREE)?.map((entry) => entry.jobID)).toEqual(["unknown"])
+  test("ignores worktree buckets without agents", () => {
+    const only = bucket("C:/proj", activity("a"))
+    expect(visibleBuckets([bucket("C:/proj/wt"), only], [])).toEqual({ single: only, outside: [] })
+  })
+
+  test("keeps a section per worktree when several have agents", () => {
+    const first = bucket("C:/proj", activity("a"))
+    const second = bucket("C:/proj/wt", activity("b"))
+    expect(visibleBuckets([first, second], [])).toEqual({ nested: [first, second], outside: [] })
+  })
+
+  test("keeps the sections when agents run outside the only worktree", () => {
+    const only = bucket("C:/proj", activity("a"))
+    const outside = [activity("out")]
+    expect(visibleBuckets([only], outside)).toEqual({ nested: [only], outside })
+  })
+
+  test("has nothing to show without agents", () => {
+    expect(visibleBuckets([], [])).toEqual({ nested: [], outside: [] })
+    expect(visibleBuckets([bucket("C:/proj")], [])).toEqual({ nested: [], outside: [] })
   })
 })
 
@@ -178,6 +189,11 @@ describe("entryPath", () => {
   test("keeps an absolute entry whole", () => {
     expect(entryPath("src", "C:\\proj\\src\\a.ts")).toBe("C:/proj/src/a.ts")
   })
+
+  test("matches the directory to the entry's prefix case-insensitively", () => {
+    expect(entryPath("SRC\\Gui", "src/gui/a.ts")).toBe("src/gui/a.ts")
+    expect(entryPath("src", "SRC/a.ts")).toBe("SRC/a.ts")
+  })
 })
 
 describe("entryRelative", () => {
@@ -187,6 +203,45 @@ describe("entryRelative", () => {
 
   test("keeps a relative entry", () => {
     expect(entryRelative("C:/proj", "src\\a.ts")).toBe("src/a.ts")
+  })
+})
+
+describe("fileInDirectory", () => {
+  test("accepts an absolute file under the directory, whatever its case or separators", () => {
+    expect(fileInDirectory("C:/proj/wt", "C:/proj/wt/src/a.ts")).toBe(true)
+    expect(fileInDirectory("C:\\proj\\wt", "c:/PROJ/wt/src/a.ts")).toBe(true)
+  })
+
+  test("accepts a relative file from the directory itself", () => {
+    expect(fileInDirectory("C:/proj/wt", "src\\a.ts")).toBe(true)
+    expect(fileInDirectory("C:/proj/wt", "./src/a.ts")).toBe(true)
+  })
+
+  test("keeps segment boundaries", () => {
+    expect(fileInDirectory("C:/proj/wt", "C:/proj/wt-other/a.ts")).toBe(false)
+    expect(fileInDirectory("C:/proj/wt", "C:/proj/other/a.ts")).toBe(false)
+    expect(fileInDirectory("C:/proj/wt", "C:/proj/w")).toBe(false)
+  })
+
+  test("does not let a relative path walk out with dot-dot", () => {
+    expect(fileInDirectory("C:/proj/wt", "../other/a.ts")).toBe(false)
+    expect(fileInDirectory("C:/proj/wt", "src/../../other/a.ts")).toBe(false)
+  })
+
+  test("has nothing without a directory or file", () => {
+    expect(fileInDirectory("", "a.ts")).toBe(false)
+    expect(fileInDirectory("C:/proj/wt", "")).toBe(false)
+  })
+
+  test("accepts a file under a UNC directory", () => {
+    expect(fileInDirectory("//server/share/proj", "//server/share/proj/src/a.ts")).toBe(true)
+    expect(fileInDirectory("//server/share/proj", "//server/other/proj/src/a.ts")).toBe(false)
+  })
+
+  test("accepts a file at a drive root", () => {
+    expect(fileInDirectory("C:/", "C:/a.ts")).toBe(true)
+    expect(fileInDirectory("C:\\", "c:\\src\\a.ts")).toBe(true)
+    expect(fileInDirectory("C:/", "D:/a.ts")).toBe(false)
   })
 })
 
@@ -210,6 +265,61 @@ describe("treeEntryPath", () => {
     const joined = treeEntryPath(entryPath("src", "gui"))
     expect(listed).toBe("src/gui")
     expect(joined).toBe(listed)
+  })
+})
+
+describe("cacheKeysForFile", () => {
+  const keys = ["", "src", "src/gui", "lib"]
+
+  test("matches the file's directory and its cached ancestors", () => {
+    expect(cacheKeysForFile(keys, "src/gui/a.ts")).toEqual(["", "src", "src/gui"])
+    expect(cacheKeysForFile(keys, "src/a.ts")).toEqual(["", "src"])
+  })
+
+  test("keeps the root for a file at the root", () => {
+    expect(cacheKeysForFile(keys, "a.ts")).toEqual([""])
+  })
+
+  test("does not match a sibling or a descendant directory", () => {
+    expect(cacheKeysForFile(keys, "srcx/a.ts")).toEqual([""])
+    expect(cacheKeysForFile(["src/gui"], "src/a.ts")).toEqual([])
+  })
+
+  test("normalizes the file and returns keys in their own spelling", () => {
+    expect(cacheKeysForFile(["Src\\Gui\\"], "SRC/gui/a.ts")).toEqual(["Src\\Gui\\"])
+  })
+
+  test("is empty without keys or a file", () => {
+    expect(cacheKeysForFile([], "src/a.ts")).toEqual([])
+    expect(cacheKeysForFile(keys, "")).toEqual([])
+  })
+
+  test("resolves dot-dot first: ../gui/a.ts listed from src invalidates gui, not src", () => {
+    const all = ["", "src", "gui", "src/gui"]
+    const full = resolvePath(entryPath("C:/proj/src", "../gui/a.ts"))
+    expect(cacheKeysForFile(all, treeEntryPath(entryRelative("C:/proj", full)))).toEqual(["", "gui"])
+  })
+})
+
+describe("resolvePath", () => {
+  test("resolves dot and dot-dot segments", () => {
+    expect(resolvePath("src/../gui/a.ts")).toBe("gui/a.ts")
+    expect(resolvePath("./src//gui/")).toBe("src/gui")
+  })
+
+  test("clamps dot-dot at a drive root", () => {
+    expect(resolvePath("C:/../x")).toBe("C:/x")
+    expect(resolvePath("C:\\..\\..\\x")).toBe("C:/x")
+    expect(resolvePath("C:/a/../../x")).toBe("C:/x")
+    expect(resolvePath("C:/..")).toBe("C:/")
+  })
+
+  test("keeps leading dot-dot in a relative path", () => {
+    expect(resolvePath("../gui/a.ts")).toBe("../gui/a.ts")
+  })
+
+  test("keeps a UNC root", () => {
+    expect(resolvePath("//server/share/../x")).toBe("//server/x")
   })
 })
 

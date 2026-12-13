@@ -1,13 +1,23 @@
 import type { MountedSession } from "@opencode/plugin/gui"
 import { createKeyed, createLatest, usePlugin } from "@opencode/plugin/gui"
 import type { JSX } from "solid-js"
-import { createMemo, createSignal, For, Match, Show, Switch } from "solid-js"
+import { createMemo, createSignal, For, Match, onCleanup, Show, Switch } from "solid-js"
 import type { FileChange } from "../git"
 import { aggregate, relativePath, statusMap } from "../git"
-import { matchWorktree, normalizePath } from "../worktrees"
+import { isPathInside, matchWorktree, normalizePath } from "../worktrees"
 import { debounced } from "./debounce"
-import { GitTree, TreeServiceRow } from "./GitTree"
-import { diffLines, errorMessage, matchChange, normalizeChanges, statusLetter, withCurrentWorktree, worktreeLabel } from "./rows"
+import { GitTree, subscribeFileEvents, TreeServiceRow } from "./GitTree"
+import {
+  diffLines,
+  entryPath,
+  errorMessage,
+  fileInDirectory,
+  matchChange,
+  normalizeChanges,
+  statusLetter,
+  withCurrentWorktree,
+  worktreeLabel,
+} from "./rows"
 import { createSyncRetries } from "./sync-retry"
 import { useOptionalPanel } from "./use-panel"
 import { useWorktrees } from "./use-worktrees"
@@ -47,16 +57,26 @@ export function GitView(props: { session: MountedSession }): JSX.Element {
 
   // Requests follow a debounced directory, and only while the tab is visible.
   const directory = debounced(() => (visible() ? selected() : undefined), 120)
-  // A retry bumps this counter; it is part of the request key, so the status request runs again.
-  const [statusAttempt, setStatusAttempt] = createSignal(0)
+  // A retry or a server file event bumps this counter; it is part of the request key, so statuses and the open
+  // diff run again for the same worktree.
+  const [refresh, setRefresh] = createSignal(0)
+  let refreshTimer: ReturnType<typeof setTimeout> | undefined
+  onCleanup(() => clearTimeout(refreshTimer))
+  const scheduleRefresh = (): void => {
+    if (refreshTimer !== undefined) clearTimeout(refreshTimer)
+    refreshTimer = setTimeout(() => {
+      refreshTimer = undefined
+      setRefresh((value) => value + 1)
+    }, 300)
+  }
   const statuses = createLatest(
     () => {
       const target = directory()
-      return target === undefined ? undefined : { target, attempt: statusAttempt() }
+      return target === undefined ? undefined : { target, refresh: refresh() }
     },
     (query, signal) => ctx.client.vcs.status({ location: { directory: query.target } }, { signal }),
   )
-  const retryStatuses = () => setStatusAttempt((value) => value + 1)
+  const retryStatuses = () => setRefresh((value) => value + 1)
   // createLatest keeps the last result while the next request runs; ignore one that belongs to another directory.
   const statusResult = createMemo(() => {
     const latest = statuses.latest
@@ -79,8 +99,10 @@ export function GitView(props: { session: MountedSession }): JSX.Element {
     selected() === "" ? undefined : props.session.server.data.location.vcs.info({ directory: selected() })?.branch.current
   const retries = createSyncRetries()
   const synced = new Set<string>()
+  // A branch or worktree event forces a sync of the shown worktree again, even after its first success.
+  const [syncAttempt, setSyncAttempt] = createSignal(0)
   createKeyed(
-    () => (visible() ? { target: selected(), retry: retries.retry() } : undefined),
+    () => (visible() ? { target: selected(), retry: retries.retry(), attempt: syncAttempt() } : undefined),
     (sync) => {
       const key = normalizePath(sync.target)
       // A worktree that left the selection no longer needs its budget; the current one keeps its count.
@@ -97,9 +119,78 @@ export function GitView(props: { session: MountedSession }): JSX.Element {
       )
     },
     {
-      equals: (previous, next) => previous.target === next.target && previous.retry === next.retry,
+      equals: (previous, next) =>
+        previous.target === next.target && previous.retry === next.retry && previous.attempt === next.attempt,
     },
   )
+
+  // A file event in the shown worktree refreshes its statuses and the open diff. A relative file is taken from
+  // the event's directory (which may be a subdirectory or an ancestor of the shown worktree), then checked
+  // against the selection on segment boundaries.
+  const fileOfSelected = (file: string, location: string | undefined): boolean => {
+    const target = selected()
+    if (target === "") return false
+    const base = location !== undefined && location !== "" ? location : target
+    return fileInDirectory(target, entryPath(base, file))
+  }
+
+  onCleanup(
+    subscribeFileEvents(props.session, (event) => {
+      if (fileOfSelected(event.file, event.directory)) scheduleRefresh()
+    }),
+  )
+
+  // Branch and worktree changes drop the synced branch and the worktree list's cache, then ask again.
+  let resyncTimer: ReturnType<typeof setTimeout> | undefined
+  onCleanup(() => clearTimeout(resyncTimer))
+  const resync = (): void => {
+    source.refresh()
+    const target = selected()
+    if (target === "") return
+    props.session.server.data.location.vcs.invalidate({ directory: target })
+    synced.delete(normalizePath(target))
+    setSyncAttempt((value) => value + 1)
+  }
+  // A branch can update many times in a row (a rebase, a checkout of several files); one resync after the burst
+  // is enough. It also refreshes the statuses, like the event did before.
+  const scheduleResync = (): void => {
+    if (resyncTimer !== undefined) clearTimeout(resyncTimer)
+    resyncTimer = setTimeout(() => {
+      resyncTimer = undefined
+      resync()
+      setRefresh((value) => value + 1)
+    }, 300)
+  }
+
+  onCleanup(
+    props.session.server.data.on("vcs.branch.updated", (event) => {
+      const target = selected()
+      if (target === "") return
+      const location = event.location?.directory
+      // The event may name the worktree itself, one of its subdirectories, or a root above it.
+      if (location !== undefined && !isPathInside(target, location) && !isPathInside(location, target)) return
+      scheduleResync()
+    }),
+  )
+
+  onCleanup(
+    props.session.server.data.on("worktree.updated", (event) => {
+      const projectID = props.session.project?.id
+      if (projectID !== undefined && event.data.projectID !== projectID) return
+      resync()
+      scheduleRefresh()
+    }),
+  )
+
+  // The header's refresh button asks for everything at once, without waiting for the debounce.
+  const refreshAll = (): void => {
+    if (resyncTimer !== undefined) {
+      clearTimeout(resyncTimer)
+      resyncTimer = undefined
+    }
+    resync()
+    setRefresh((value) => value + 1)
+  }
 
   const pick = (candidate: string): void => {
     setPicked({ key: props.session.key, directory: candidate })
@@ -109,12 +200,13 @@ export function GitView(props: { session: MountedSession }): JSX.Element {
   const diffKey = (): string | undefined => {
     const file = selectedFile()
     if (file === undefined || !visible()) return undefined
-    return `${selected()}\n${file}`
+    return `${selected()}\n${file}\n${refresh()}`
   }
   const diff = createLatest(diffKey, async (key, signal) => {
     const separator = key.indexOf("\n")
+    const last = key.lastIndexOf("\n")
     const target = key.slice(0, separator)
-    const file = key.slice(separator + 1)
+    const file = key.slice(separator + 1, last)
     const result = await ctx.client.vcs.diff(
       { location: { directory: target }, mode: "working", untracked: "files" },
       { signal },
@@ -131,14 +223,21 @@ export function GitView(props: { session: MountedSession }): JSX.Element {
   return (
     <div style="display:flex;flex-direction:column;height:100%;min-height:0;font-size:0.9em">
       <header style="display:flex;flex-direction:column;gap:0.4em;padding:0.75em 0.75em 0.35em">
-        <Show when={branch() !== undefined || source.loading() || statuses.loading}>
-          <div style="display:flex;align-items:center;gap:0.5em">
-            <Show when={branch()}>{(name) => <span style={`${muted};font-size:0.85em`}>⎇ {name()}</span>}</Show>
-            <Show when={source.loading() || statuses.loading}>
-              <span style={muted}>{ctx.t("panel.loading")}</span>
-            </Show>
-          </div>
-        </Show>
+        <div style="display:flex;align-items:center;gap:0.5em">
+          <Show when={branch()}>{(name) => <span style={`${muted};font-size:0.85em`}>⎇ {name()}</span>}</Show>
+          <Show when={source.loading() || statuses.loading}>
+            <span style={muted}>{ctx.t("panel.loading")}</span>
+          </Show>
+          <span style="margin-left:auto">
+            <ctx.ui.IconButton
+              icon="refresh"
+              label={ctx.t("panel.refresh")}
+              size="small"
+              variant="ghost"
+              onClick={refreshAll}
+            />
+          </span>
+        </div>
 
         <div style="display:flex;flex-wrap:wrap;gap:0.25em">
           <For each={choices()}>
@@ -208,11 +307,13 @@ export function GitView(props: { session: MountedSession }): JSX.Element {
           </Match>
         </Switch>
         <GitTree
+          session={props.session}
           directory={selected()}
           changes={changes()}
           selected={selectedFile()}
           onSelect={(path) => setSelectedFile(selectedFile() === path ? undefined : path)}
           visible={visible()}
+          refresh={refresh()}
         />
       </div>
 

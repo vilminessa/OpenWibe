@@ -1,7 +1,7 @@
 import type { Context, MountedSession } from "@opencode/plugin/gui"
 import { createLatest } from "@opencode/plugin/gui"
 import type { Accessor } from "solid-js"
-import { createMemo } from "solid-js"
+import { createMemo, createSignal } from "solid-js"
 import { projectSource } from "../project"
 import { collectWorktrees } from "../worktrees"
 import { mergeWorktrees } from "./rows"
@@ -22,8 +22,9 @@ interface WorktreeListEntry {
 /** How long a listed worktree set is reused before the server is asked again. */
 const WORKTREE_CACHE_MS = 30_000
 
-// One request per server and project: the agents and git tabs are often mounted together and would ask for the
-// same list. Project ids are only unique within a server, so the key includes the server's.
+// One list per server and project, shared by every read: a cached list is reused for a while, and a request
+// already in flight is joined instead of repeated. Project ids are only unique within a server, so the key
+// includes the server's.
 const worktreeLists = new Map<string, WorktreeListEntry>()
 
 /** The shared cache key of one project on one server. */
@@ -34,6 +35,14 @@ function worktreeKey(serverID: string, projectID: string): string {
 /** The project id inside a `worktreeKey`. */
 function projectOf(key: string): string {
   return key.slice(key.indexOf("\n") + 1)
+}
+
+/** Drops a project's cached worktree list, so the next read asks the server again. An in-flight request is kept. */
+function invalidateWorktrees(serverID: string, projectID: string): void {
+  const key = worktreeKey(serverID, projectID)
+  // Dropping an entry whose request is still running would start a second request for the same list.
+  if (worktreeLists.get(key)?.promise !== undefined) return
+  worktreeLists.delete(key)
 }
 
 function listWorktrees(ctx: Context, key: string): Promise<readonly WorktreeEntry[]> {
@@ -74,15 +83,20 @@ export function useWorktrees(
   worktrees: Accessor<string[]>
   loading: Accessor<boolean>
   error: Accessor<unknown>
+  /** Drops the cached list and asks for it again. */
+  refresh: () => void
 } {
   const panel = useOptionalPanel()
+  const [generation, setGeneration] = createSignal(0)
   const listed = createLatest(
     () => {
       if (!(panel?.visible() ?? true)) return undefined
       const projectID = session.project?.id
-      return projectID === undefined ? undefined : worktreeKey(session.server.id, projectID)
+      return projectID === undefined
+        ? undefined
+        : { key: worktreeKey(session.server.id, projectID), generation: generation() }
     },
-    (key) => listWorktrees(ctx, key),
+    (query) => listWorktrees(ctx, query.key),
   )
   const worktrees = createMemo(() =>
     mergeWorktrees(
@@ -90,5 +104,10 @@ export function useWorktrees(
       (listed.latest ?? []).map((entry) => entry.directory),
     ),
   )
-  return { worktrees, loading: () => listed.loading, error: () => listed.error }
+  const refresh = (): void => {
+    const projectID = session.project?.id
+    if (projectID !== undefined) invalidateWorktrees(session.server.id, projectID)
+    setGeneration((value) => value + 1)
+  }
+  return { worktrees, loading: () => listed.loading, error: () => listed.error, refresh }
 }

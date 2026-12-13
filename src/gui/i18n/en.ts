@@ -16,6 +16,7 @@ export const en = {
   "panel.diffUnavailable": "No diff available",
   "panel.closeDiff": "Close the diff",
   "panel.retry": "retry",
+  "panel.refresh": "Refresh",
   "graph.all": "All branches",
   "graph.current": "Current branch",
   "graph.loadMore": "Load more",

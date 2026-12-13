@@ -18,6 +18,7 @@ export const ru: Record<MessageKey, string> = {
   "panel.diffUnavailable": "Дифф недоступен",
   "panel.closeDiff": "Закрыть дифф",
   "panel.retry": "повторить",
+  "panel.refresh": "Обновить",
   "graph.all": "Все ветки",
   "graph.current": "Текущая ветка",
   "graph.loadMore": "Загрузить ещё",

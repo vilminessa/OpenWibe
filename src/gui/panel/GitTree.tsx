@@ -1,32 +1,60 @@
 import type { FileSystemEntry } from "@opencode/client/promise"
+import type { MountedSession } from "@opencode/plugin/gui"
 import { createKeyed, usePlugin } from "@opencode/plugin/gui"
 import type { JSX } from "solid-js"
-import { createMemo, Index, onCleanup, Show } from "solid-js"
+import { createEffect, createMemo, Index, on, onCleanup, Show } from "solid-js"
 import { createStore } from "solid-js/store"
 import type { FileChange } from "../git"
 import { normalizePath } from "../worktrees"
 import { AnimatedChange } from "./AnimatedChange"
 import type { ChangeTotals } from "./rows"
 import {
+  cacheKeysForFile,
   directoryTotals,
   entryName,
   entryPath,
   entryRelative,
   errorMessage,
+  fileInDirectory,
   matchChange,
+  resolvePath,
   statusLetter,
   treeCells,
   treeChildGuides,
   treeEntryPath,
 } from "./rows"
 
-/** What the tree needs: the shown worktree, its change markers by path, and the selected file. */
+/** A file change the server reported: the path, and the directory a relative path is taken from. */
+export interface FileEvent {
+  file: string
+  directory?: string
+}
+
+/**
+ * Subscribes to the server's file-change events and returns the unsubscribe. The client's generated event union
+ * names `filesystem.changed`; the server also emits the older `file.edited` with the same `data.file`, so one
+ * listener filters both by name and reads the shared payload.
+ */
+export function subscribeFileEvents(session: MountedSession, handler: (event: FileEvent) => void): () => void {
+  return session.server.data.listen((event) => {
+    const name: string = event.name
+    if (name !== "file.edited" && name !== "filesystem.changed") return
+    const data = event.details.data
+    if (!("file" in data)) return
+    handler({ file: data.file, directory: event.details.location?.directory })
+  })
+}
+
+/** What the tree needs: the session's server, the shown worktree, its change markers by path, and the selected file. */
 export interface GitTreeProps {
+  session: MountedSession
   directory: string
   changes: ReadonlyMap<string, FileChange>
   selected: string | undefined
   onSelect: (path: string) => void
   visible: boolean
+  /** Bumped by the view's refresh: every cached listing is read again. */
+  refresh: number
 }
 
 /**
@@ -36,11 +64,13 @@ export interface GitTreeProps {
 export function GitTree(props: GitTreeProps): JSX.Element {
   return (
     <ApiTree
+      session={props.session}
       directory={props.directory}
       changes={props.changes}
       selected={props.selected}
       onSelect={props.onSelect}
       visible={props.visible}
+      refresh={props.refresh}
     />
   )
 }
@@ -71,10 +101,12 @@ function ApiTree(props: GitTreeProps): JSX.Element {
   const entryKey = (base: string, path: string): string =>
     treeEntryPath(entryPath(base, entryRelative(props.directory, path)))
 
-  const load = (path: string): void => {
+  /** Lists a directory, or re-lists it with `refresh` while its old entries stay visible until the reply. */
+  const load = (path: string, refresh = false): void => {
     const directory = props.directory
     const cacheKey = key(path)
-    if (cache[cacheKey]?.entries !== undefined || cache[cacheKey]?.loading === true) return
+    if (cache[cacheKey]?.loading === true) return
+    if (cache[cacheKey]?.entries !== undefined && !refresh) return
     setCache(cacheKey, { loading: true, error: undefined })
     void ctx.client.file
       .list({ location: { directory }, path: path === "" ? undefined : path }, { signal: controller.signal })
@@ -94,6 +126,73 @@ function ApiTree(props: GitTreeProps): JSX.Element {
       load("")
     },
     { equals: (previous, next) => normalizePath(previous) === normalizePath(next) },
+  )
+
+  // File changes invalidate the listings that can contain them: the file's directory and its cached ancestors.
+  // Loaded directories are re-listed at once; collapsed ones are dropped and load again when expanded.
+  const pending = new Map<string, FileEvent>()
+  let pendingTimer: ReturnType<typeof setTimeout> | undefined
+  onCleanup(() => {
+    if (pendingTimer !== undefined) clearTimeout(pendingTimer)
+    pending.clear()
+  })
+
+  /** Re-lists cached directories: shown ones at once, folded ones when they are expanded again. */
+  const reload = (paths: readonly string[]): void => {
+    for (const path of paths) {
+      const cacheKey = key(path)
+      if (cache[cacheKey]?.entries === undefined) continue
+      if (path === "" || expanded[cacheKey] === true) {
+        if (props.visible) load(path, true)
+      } else {
+        setCache(cacheKey, { entries: undefined, loading: false, error: undefined })
+      }
+    }
+  }
+
+  const invalidate = (event: FileEvent): void => {
+    const root = props.directory
+    if (root === "") return
+    const base = event.directory !== undefined && event.directory !== "" ? event.directory : root
+    // Resolve `.` and `..` before keying: a `../gui/a.ts` listed from src is a change in gui, not in src.
+    const full = resolvePath(entryPath(base, event.file))
+    if (!fileInDirectory(root, full)) return
+    const relative = treeEntryPath(entryRelative(root, full))
+    const prefix = `${normalizePath(root)}\n`
+    const keys = Object.keys(cache)
+      .filter((entry) => entry.startsWith(prefix))
+      .map((entry) => entry.slice(prefix.length))
+    reload(cacheKeysForFile(keys, relative))
+  }
+
+  // The view's refresh re-reads every cached listing of the shown worktree, not only the root.
+  createEffect(
+    on(
+      () => props.refresh,
+      () => {
+        if (!props.visible) return
+        const prefix = `${normalizePath(props.directory)}\n`
+        reload(
+          Object.keys(cache)
+            .filter((entry) => entry.startsWith(prefix))
+            .map((entry) => entry.slice(prefix.length)),
+        )
+      },
+      { defer: true },
+    ),
+  )
+
+  onCleanup(
+    subscribeFileEvents(props.session, (event) => {
+      pending.set(`${normalizePath(event.directory ?? "")}\n${normalizePath(event.file)}`, event)
+      if (pendingTimer !== undefined) clearTimeout(pendingTimer)
+      pendingTimer = setTimeout(() => {
+        pendingTimer = undefined
+        const events = [...pending.values()]
+        pending.clear()
+        for (const edit of events) invalidate(edit)
+      }, 300)
+    }),
   )
 
   interface Row {

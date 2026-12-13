@@ -77,30 +77,40 @@ export function sortActivities(activities: readonly SubagentActivity[]): Subagen
   })
 }
 
+/** A worktree with the subagent activities that run in it, as the agents tab lists them. */
+export interface WorktreeBucket {
+  directory: string
+  activities: readonly SubagentActivity[]
+}
+
+/** How a project's agents split for display: one merged worktree, or nested sections and the outside agents. */
+export interface VisibleBuckets {
+  /** The project's only worktree, when nothing runs outside it; its agents render directly under the project. */
+  single?: WorktreeBucket
+  /** The worktree sections to render when they are not merged into `single`. */
+  nested?: WorktreeBucket[]
+  /** Agents outside every worktree of the project. */
+  outside: readonly SubagentActivity[]
+}
+
 /**
- * Activities per worktree, each filed under the most specific worktree containing its directory and unmatched ones
- * under `OUTSIDE_WORKTREE`. Every worktree gets a bucket, even an empty one; the outside bucket exists only when
- * something is in it.
+ * Decides how a project's agents group. When every agent runs in one worktree and none runs outside it, that
+ * worktree is merged into the project row (`single`) instead of repeating the project's name and count in a nested
+ * section. Otherwise every worktree with agents keeps its own section, and the outside agents get one of their own.
  */
-export function groupActivities(
-  activities: readonly SubagentActivity[],
-  worktrees: readonly string[],
-): Map<string, SubagentActivity[]> {
-  const groups = new Map<string, SubagentActivity[]>()
-  for (const worktree of worktrees) groups.set(worktree, [])
-  for (const activity of activities) {
-    const matched = activity.directory === undefined ? undefined : matchWorktree(activity.directory, worktrees)
-    const bucket = matched ?? OUTSIDE_WORKTREE
-    const list = groups.get(bucket)
-    if (list === undefined) groups.set(bucket, [activity])
-    else list.push(activity)
-  }
-  return groups
+export function visibleBuckets(
+  buckets: readonly WorktreeBucket[],
+  outside: readonly SubagentActivity[],
+): VisibleBuckets {
+  const filled = buckets.filter((bucket) => bucket.activities.length > 0)
+  if (filled.length === 1 && outside.length === 0) return { single: filled[0], outside }
+  return { nested: filled, outside }
 }
 
 /**
  * Joins a directory entry's path with the directory it was listed from. Servers report entries either relative to
  * the listed directory or relative to the workspace root; a path that already starts with the base is kept as is.
+ * The base is matched normalized, so a differently cased or separated spelling still counts as the same directory.
  */
 export function entryPath(base: string, path: string): string {
   const normalizedBase = base.replace(/\\/g, "/").replace(/^\/+|\/+$/g, "")
@@ -108,7 +118,9 @@ export function entryPath(base: string, path: string): string {
   if (/^[a-zA-Z]:\//.test(slashed) || slashed.startsWith("/")) return slashed
   const normalizedPath = slashed.replace(/^\/+/, "")
   if (normalizedBase === "") return normalizedPath
-  if (normalizedPath === normalizedBase || normalizedPath.startsWith(`${normalizedBase}/`)) return normalizedPath
+  const baseKey = normalizePath(normalizedBase)
+  const pathKey = normalizePath(normalizedPath)
+  if (pathKey === baseKey || pathKey.startsWith(`${baseKey}/`)) return normalizedPath
   return `${normalizedBase}/${normalizedPath}`
 }
 
@@ -116,6 +128,47 @@ export function entryPath(base: string, path: string): string {
 export function entryRelative(directory: string, path: string): string {
   const relative = relativePath(directory, path)
   return relative === undefined ? path.replace(/\\/g, "/") : relative
+}
+
+/**
+ * Resolves `.` and `..` segments of a slashed path, keeping a leading `/`, `//` or drive root. `..` never climbs
+ * above a root: `C:/../x` is `C:/x`, and a relative path keeps its leading `..` segments.
+ */
+export function resolvePath(path: string): string {
+  const slashed = path.replace(/\\/g, "/")
+  const unc = slashed.startsWith("//")
+  const drive = /^[a-zA-Z]:/.exec(slashed)?.[0]
+  const rooted = unc || slashed.startsWith("/") || drive !== undefined
+  const body = drive === undefined ? slashed : slashed.slice(drive.length)
+  const segments: string[] = []
+  for (const segment of body.split("/")) {
+    if (segment === "" || segment === ".") continue
+    if (segment === "..") {
+      if (segments.length > 0 && segments[segments.length - 1] !== "..") segments.pop()
+      else if (!rooted) segments.push("..")
+      continue
+    }
+    segments.push(segment)
+  }
+  const joined = segments.join("/")
+  if (unc) return `//${joined}`
+  if (drive !== undefined) return joined === "" ? `${drive}/` : `${drive}/${joined}`
+  if (slashed.startsWith("/")) return `/${joined}`
+  return joined
+}
+
+/**
+ * Whether `file` belongs to `directory`: an absolute file is checked as is, and a relative one is taken from
+ * the directory itself (the server reports entries either way). Paths compare normalized - case-folded,
+ * forward slashes, no trailing separator - on segment boundaries, so `C:/proj/wt-a` does not claim
+ * `C:/proj/wt-ab/x.ts`. `.` and `..` segments are resolved, so a relative file cannot walk out.
+ */
+export function fileInDirectory(directory: string, file: string): boolean {
+  const base = normalizePath(directory)
+  if (base === "" || file === "") return false
+  const full = normalizePath(resolvePath(entryPath(directory, file)))
+  if (full === "") return false
+  return isPathInside(base, full)
 }
 
 /** The last segment of a path, its display name. */
@@ -134,6 +187,21 @@ export function treeEntryPath(path: string): string {
     .split("/")
     .filter((segment) => segment !== "" && segment !== ".")
     .join("/")
+}
+
+/**
+ * The cached directory keys a changed file invalidates: the file's own directory and every ancestor of it that is
+ * already in `keys`. A key is a tree directory path relative to the worktree root (`""` is the root), and keys come
+ * back in their original spelling. The root matches every file, and a key that is a sibling or a descendant of the
+ * file's directory is left alone, so one edit does not reset the whole cache.
+ */
+export function cacheKeysForFile(keys: readonly string[], file: string): string[] {
+  const full = normalizePath(treeEntryPath(file))
+  if (full === "") return []
+  return keys.filter((key) => {
+    const directory = normalizePath(treeEntryPath(key))
+    return directory === "" || isPathInside(directory, full)
+  })
 }
 
 /**
