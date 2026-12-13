@@ -1,13 +1,9 @@
 /// <reference types="bun" />
-import { describe, expect, mock, test } from "bun:test"
+import { describe, expect, test } from "bun:test"
 import type { Accessor, Setter } from "solid-js"
+import { mockSolidClient } from "../test-solid"
 
-// The GUI runs in a window, where solid-js resolves to its client build and effects really run. Bun's resolver
-// picks the server build under the node condition, so the test imports the client build and points the module
-// at it before loading the code under test. The specifier is widened to string because the dist entry ships no
-// declarations of its own; the cast gives it the package's types.
-const solid = (await import("solid-js/dist/solid.js" as string)) as typeof import("solid-js")
-mock.module("solid-js", () => solid)
+const solid = await mockSolidClient()
 
 const { debounced } = await import("./debounce")
 

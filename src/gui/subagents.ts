@@ -10,6 +10,7 @@ export interface SubagentJobLike {
   childSessionID?: string
   agent?: string
   description?: string
+  time?: { started?: number; completed?: number }
 }
 
 /** A subagent job reduced to what the UI shows. */
@@ -21,6 +22,8 @@ export interface SubagentActivity {
   description?: string
   status: "running" | "completed" | "error" | "cancelled"
   directory?: string
+  started?: number
+  completed?: number
 }
 
 function toStatus(status: string): SubagentActivity["status"] | undefined {
@@ -57,6 +60,8 @@ export function toActivities(
       description: job.description,
       status,
       directory: sessionDirectory(job.childSessionID),
+      started: job.time?.started,
+      completed: job.time?.completed,
     })
   }
   return activities

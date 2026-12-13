@@ -9,7 +9,9 @@ describe("i18n", () => {
   })
 
   test("no message is empty", () => {
-    for (const message of [...Object.values(en), ...Object.values(ru)]) {
+    for (const [key, message] of [...Object.entries(en), ...Object.entries(ru)]) {
+      // The English duration separator is deliberately empty: "12s" has no space between number and unit.
+      if (key === "duration.separator") continue
       expect(message.trim().length).toBeGreaterThan(0)
     }
   })

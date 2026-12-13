@@ -9,6 +9,7 @@ import { AgentsTabLabel, AgentsView } from "./panel/AgentsView"
 import { GitView } from "./panel/GitView"
 import { projectSource } from "./panel/rows"
 import { TREE_STYLE } from "./panel/tree-style"
+import { STATS_STYLE } from "./stats/style"
 
 const PANEL = "wibe"
 const AGENTS = "agents"
@@ -70,6 +71,7 @@ function MobilePanel(props: { ctx: Context; session: MountedSession }): JSX.Elem
 export function registerPanel(ctx: Context): void {
   ctx.add(Style, TREE_STYLE)
   ctx.add(Style, GRAPH_STYLE)
+  ctx.add(Style, STATS_STYLE)
   const tabs: Record<string, PanelTab> = {
     [AGENTS]: {
       id: AGENTS,

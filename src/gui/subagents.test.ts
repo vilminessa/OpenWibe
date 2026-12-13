@@ -12,6 +12,7 @@ const jobs: SubagentJobLike[] = [
     childSessionID: "child-1",
     agent: "explore",
     description: "Search",
+    time: { started: 1_000, completed: 2_000 },
   },
   { id: "j2", sessionID: "parent", kind: "subagent", status: "completed", childSessionID: "child-2", agent: "plan" },
   { id: "j3", sessionID: "parent", kind: "subagent", status: "error", childSessionID: "child-3" },
@@ -45,7 +46,16 @@ describe("toActivities", () => {
       description: "Search",
       status: "running",
       directory: "C:/proj/wt-a",
+      started: 1_000,
+      completed: 2_000,
     })
+  })
+
+  test("carries the job's start and completion times, and leaves them undefined without one", () => {
+    const [first, second] = toActivities(jobs, sessionDirectory)
+    expect([first.started, first.completed]).toEqual([1_000, 2_000])
+    expect(second.started).toBeUndefined()
+    expect(second.completed).toBeUndefined()
   })
 
   test("skips other kinds, jobs without a child session and unknown statuses", () => {

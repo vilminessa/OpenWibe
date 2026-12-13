@@ -11,6 +11,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Commit **Graph** tab in the widget and the side panel: lane-drawn history with a switch between all branches and the current branch, ref badges, author, relative time and paged loading. The history is read from git in the desktop app's main process through a typed Ipc contract (no server part, no shell).
 - Per-directory `+add −del` totals in the git file tree (files keep their status marker and line counts).
 - Global running-subagent overview in the Agents tab: the server-wide total, then collapsible project and worktree sections (one worktree is shown inline under its project), deduplicating a job listed under several root sessions.
+- Stats summary in the Agents tab: running agents and shells, total tokens (with a per-kind breakdown), cost in USD and the longest running time, plus elapsed time per agent and shell row; the clock ticks once per second only while the view is visible.
 - Live refresh of the git tab and its tree on server file and VCS events (`file.edited`, `filesystem.changed`, `vcs.branch.updated`, `worktree.updated`) with a manual refresh button; only affected directories are invalidated.
 - Running-subagent badges on the native session tabs (DOM integration with `MutationObserver`, no polling), with a title-based fallback when the tab key is unknown.
 - Animated `+add −del` counters in the git tree: the new value blinks in while the old one fades out upward; directories show aggregated totals.

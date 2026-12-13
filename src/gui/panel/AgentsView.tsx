@@ -6,6 +6,9 @@ import { createStore } from "solid-js/store"
 import { SubagentBadge } from "../components/SubagentBadge"
 import type { CountsProject, ProjectCounts } from "../counts"
 import { OUTSIDE_WORKTREE, readGlobalCounts, readProjectCounts } from "../counts"
+import { createClock, tickPeriod } from "../stats/clock"
+import { formatDuration } from "../stats/format"
+import { durationLabels, StatsStrip } from "../stats/StatsStrip"
 import type { SubagentActivity } from "../subagents"
 import { normalizePath } from "../worktrees"
 import {
@@ -202,6 +205,8 @@ export function AgentsView(props: { session: MountedSession }): JSX.Element {
         </Show>
       </header>
 
+      <StatsStrip session={props.session} agents={total()} />
+
       <Show when={!loading() && total() === 0}>
         <p style={`margin:0;${muted}`}>{ctx.t("noAgents")}</p>
       </Show>
@@ -379,6 +384,10 @@ function ActivityList(props: {
   activities: readonly SubagentActivity[]
 }): JSX.Element {
   const ctx = usePlugin()
+  const panel = useOptionalPanel()
+  // One clock per list, ticking only while the panel is visible and agents run, so a hidden panel holds no timer.
+  const running = createMemo(() => props.activities.length)
+  const now = createClock(() => tickPeriod(panel?.visible() ?? true, running()))
   // The activities are rebuilt with every count and re-sorted on every read. Key the render by job id and read
   // the activity inside the child, so a status change updates the existing buttons instead of recreating them.
   const sorted = createMemo(() => sortActivities(props.activities))
@@ -402,6 +411,11 @@ function ActivityList(props: {
                     <span style={`${muted};overflow:hidden;text-overflow:ellipsis;white-space:nowrap`}>
                       {activity().description}
                     </span>
+                  </Show>
+                  <Show when={activity().started}>
+                    {(started) => (
+                      <span class="ow-elapsed">· {formatDuration(now() - started(), durationLabels(ctx))}</span>
+                    )}
                   </Show>
                   <Show when={activityLabel(props.root, activity())}>
                     {(label) => (

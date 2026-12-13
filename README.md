@@ -10,7 +10,7 @@ OpenWibe is built against the experimental GUI plugin API (`@opencode/plugin/gui
 - **Subagent badges on the native session tabs** (a DOM integration, since the host has no tab-label API).
 - **Floating widget** in the bottom-left corner: draggable, resizable, magnetic edge snapping, with Agents / Git / Graph views and a launcher pill.
 - **Side panel** (`wibe`) with the same three tabs as an alternative entry point.
-- **Agents** overview: the server-wide running total, collapsible projects and worktrees, click to open a subagent's session.
+- **Agents** overview: the server-wide running total, collapsible projects and worktrees, click to open a subagent's session, and a stats strip with running shells, tokens, cost and elapsed time.
 - **Git** view: worktree selector, lazy file tree with VCS markers and `+add −del` totals, diff detail, live refresh on server events.
 - **Graph** view: lane-drawn commit history with an all/current branch switch.
 - English and Russian UI (i18n `en` / `ru`).
