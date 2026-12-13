@@ -5,6 +5,37 @@
 import type { RoadmapStage } from "./model"
 import { sortStages } from "./progress"
 
+/** One stage card's width in the graph. */
+export const NODE_W = 148
+/** One stage card's height in the graph. */
+export const NODE_H = 32
+/** The gap between two layers along the flow axis. */
+export const LAYER_GAP = 48
+/** The gap between two rows across the flow axis. */
+export const ROW_GAP = 10
+
+/** The direction the graph flows: layers left to right, or top to bottom. */
+export type GraphOrientation = "horizontal" | "vertical"
+
+/** A node's rectangle on the graph canvas, before any padding around the graph. */
+export interface NodeBox {
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
+/** The card and gap sizes a placement uses; every field falls back to the defaults above. */
+export interface NodeMetrics {
+  nodeWidth?: number
+  nodeHeight?: number
+  layerGap?: number
+  rowGap?: number
+}
+
+/** The smallest bend a curve keeps, so an edge between close nodes still reads as a curve. */
+const MIN_BEND = 16
+
 /** One stage placed on the graph: its layer (column) and its row inside that layer. */
 export interface GraphNode {
   stage: RoadmapStage
@@ -181,4 +212,71 @@ export function graphIssues(graph: RoadmapGraph): string[] {
     if (cyclic) issues.push(`stage "${id}": dependency cycle`)
   }
   return issues
+}
+
+/** Fills in the default metrics: a caller passes only the sizes it wants to override. */
+function metricsOf(metrics: NodeMetrics = {}): Required<NodeMetrics> {
+  return {
+    nodeWidth: metrics.nodeWidth ?? NODE_W,
+    nodeHeight: metrics.nodeHeight ?? NODE_H,
+    layerGap: metrics.layerGap ?? LAYER_GAP,
+    rowGap: metrics.rowGap ?? ROW_GAP,
+  }
+}
+
+/**
+ * Where a node sits: one card step per layer along the flow axis and per row across it. Horizontally layers run
+ * left to right and rows top to bottom; vertically the two are swapped, so layers run top to bottom.
+ */
+export function nodeBox(node: GraphNode, orientation: GraphOrientation, metrics?: NodeMetrics): NodeBox {
+  const { nodeWidth, nodeHeight, layerGap, rowGap } = metricsOf(metrics)
+  if (orientation === "vertical") {
+    return {
+      x: node.row * (nodeWidth + rowGap),
+      y: node.layer * (nodeHeight + layerGap),
+      width: nodeWidth,
+      height: nodeHeight,
+    }
+  }
+  return {
+    x: node.layer * (nodeWidth + layerGap),
+    y: node.row * (nodeHeight + rowGap),
+    width: nodeWidth,
+    height: nodeHeight,
+  }
+}
+
+/** The size of the whole graph canvas: the extent of its layers and rows in the chosen orientation. */
+export function graphSize(
+  graph: RoadmapGraph,
+  orientation: GraphOrientation,
+  metrics?: NodeMetrics,
+): { width: number; height: number } {
+  const { nodeWidth, nodeHeight, layerGap, rowGap } = metricsOf(metrics)
+  const layersX = graph.layers === 0 ? 0 : graph.layers * nodeWidth + (graph.layers - 1) * layerGap
+  const layersY = graph.layers === 0 ? 0 : graph.layers * nodeHeight + (graph.layers - 1) * layerGap
+  const rowsX = graph.rows === 0 ? 0 : graph.rows * nodeWidth + (graph.rows - 1) * rowGap
+  const rowsY = graph.rows === 0 ? 0 : graph.rows * nodeHeight + (graph.rows - 1) * rowGap
+  return orientation === "vertical" ? { width: rowsX, height: layersY } : { width: layersX, height: rowsY }
+}
+
+/**
+ * The cubic curve from a parent's outgoing edge to a child's incoming edge: right to left centre horizontally,
+ * bottom to top centre vertically.
+ */
+export function edgePath(from: NodeBox, to: NodeBox, orientation: GraphOrientation): string {
+  if (orientation === "vertical") {
+    const x1 = from.x + from.width / 2
+    const y1 = from.y + from.height
+    const x2 = to.x + to.width / 2
+    const y2 = to.y
+    const bend = Math.max(MIN_BEND, Math.abs(y2 - y1) / 2)
+    return `M ${x1} ${y1} C ${x1} ${y1 + bend}, ${x2} ${y2 - bend}, ${x2} ${y2}`
+  }
+  const x1 = from.x + from.width
+  const y1 = from.y + from.height / 2
+  const x2 = to.x
+  const y2 = to.y + to.height / 2
+  const bend = Math.max(MIN_BEND, Math.abs(x2 - x1) / 2)
+  return `M ${x1} ${y1} C ${x1 + bend} ${y1}, ${x2 - bend} ${y2}, ${x2} ${y2}`
 }

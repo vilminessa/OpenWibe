@@ -14,6 +14,7 @@ import { subscribeFileEventsOf } from "../panel/GitTree"
 import { entryPath, errorMessage } from "../panel/rows"
 import { projectSource } from "../project"
 import { addStage, patchStage } from "./claim"
+import type { GraphOrientation } from "./layout"
 import type { StageActivityMatch } from "./match"
 import { matchStageActivities } from "./match"
 import type { RoadmapFile, RoadmapStage, StageStatus } from "./model"
@@ -76,6 +77,9 @@ export function RoadmapView(props: { session: MountedSession }): JSX.Element {
   const [busy, setBusy] = createSignal(false)
   // The view switch is a preference of this screen only, not of the shared widget state: it resets with the tab.
   const [view, setView] = createSignal<"graph" | "list">("graph")
+  // The graph's direction and whether the stage list is unfolded under it; both reset with the tab too.
+  const [orientation, setOrientation] = createSignal<GraphOrientation>("horizontal")
+  const [listShown, setListShown] = createSignal(true)
   // One selection for the graph and the list: a node opens the stage's row, a row marks its node.
   const [selectedStage, setSelectedStage] = createSignal<string>()
 
@@ -291,23 +295,52 @@ export function RoadmapView(props: { session: MountedSession }): JSX.Element {
         </div>
       </header>
 
-      <div class="ow-roadmap-view-switch">
-        <button
-          type="button"
-          data-active={view() === "graph" ? "true" : "false"}
-          aria-pressed={view() === "graph"}
-          onClick={() => setView("graph")}
-        >
-          {t("roadmap.view.graph")}
-        </button>
-        <button
-          type="button"
-          data-active={view() === "list" ? "true" : "false"}
-          aria-pressed={view() === "list"}
-          onClick={() => setView("list")}
-        >
-          {t("roadmap.view.list")}
-        </button>
+      <div class="ow-roadmap-view-bar">
+        <div class="ow-roadmap-view-switch">
+          <button
+            type="button"
+            data-active={view() === "graph" && orientation() === "horizontal" ? "true" : "false"}
+            aria-pressed={view() === "graph" && orientation() === "horizontal"}
+            onClick={() => {
+              setOrientation("horizontal")
+              setView("graph")
+            }}
+          >
+            {t("roadmap.view.graph")}
+          </button>
+          <button
+            type="button"
+            data-active={view() === "graph" && orientation() === "vertical" ? "true" : "false"}
+            aria-pressed={view() === "graph" && orientation() === "vertical"}
+            onClick={() => {
+              setOrientation("vertical")
+              setView("graph")
+            }}
+          >
+            {t("roadmap.view.vertical")}
+          </button>
+          <button
+            type="button"
+            data-active={view() === "list" ? "true" : "false"}
+            aria-pressed={view() === "list"}
+            onClick={() => {
+              setView("list")
+              setListShown(true)
+            }}
+          >
+            {t("roadmap.view.list")}
+          </button>
+        </div>
+        <Show when={view() === "graph"}>
+          <button
+            type="button"
+            class="ow-roadmap-chip ow-roadmap-list-toggle"
+            aria-pressed={!listShown()}
+            onClick={() => setListShown((shown) => !shown)}
+          >
+            {listShown() ? t("roadmap.hideList") : t("roadmap.showList")}
+          </button>
+        </Show>
       </div>
 
       <Show when={view() === "graph"}>
@@ -316,6 +349,7 @@ export function RoadmapView(props: { session: MountedSession }): JSX.Element {
           matches={matches()}
           selected={selectedStage()}
           onSelect={selectStage}
+          orientation={orientation()}
         />
       </Show>
 
@@ -363,76 +397,78 @@ export function RoadmapView(props: { session: MountedSession }): JSX.Element {
         <p class="ow-roadmap-note">{t("roadmap.readOnly")}</p>
       </Show>
 
-      <div class="ow-roadmap-list" data-stale={stale() ? "true" : undefined}>
-        <Show when={loading() && snapshot() === undefined && !missing()}>
-          <p class="ow-roadmap-note">{t("roadmap.loading")}</p>
-        </Show>
-        <Show when={missing() && !loading()}>
-          <div class="ow-roadmap-empty">
-            <p class="ow-roadmap-empty-title">{t("roadmap.empty")}</p>
-            <p class="ow-roadmap-note">{t("roadmap.emptyHint")}</p>
-          </div>
-        </Show>
-        <Show when={snapshot() !== undefined && groups().length === 0 && !missing()}>
-          <p class="ow-roadmap-note">{t("roadmap.noStages")}</p>
-        </Show>
-        <For each={groups()}>
-          {(group) => {
-            const open = () => group.stages.filter((stage) => !isClosed(stage))
-            const closed = () => group.stages.filter(isClosed)
-            return (
-              <section class="ow-roadmap-group">
-                <Show when={group.phase}>
-                  {(phase) => <h3 class="ow-roadmap-phase">{phase()}</h3>}
-                </Show>
-                <For each={open()}>
-                  {(stage) => (
-                    <StageRow
-                      stage={stage}
-                      match={matches().get(stage.id)}
-                      open={stageOpen(stage.id)}
-                      selected={selectedStage() === stage.id}
-                      editable={canEdit()}
-                      onToggle={() => toggleStage(stage)}
-                      onOpenSession={openSession}
-                      onAccept={() => accept(stage)}
-                      onReopen={() => reopen(stage)}
-                      onResetOwner={() => resetOwner(stage)}
-                      onEditNotes={() => void editNotes(stage)}
-                    />
-                  )}
-                </For>
-                <Show when={closed().length > 0}>
-                  <button type="button" class="ow-roadmap-closed-toggle" onClick={() => toggle(closedKey(group.phase))}>
-                    {expanded[closedKey(group.phase)] === true ? "▾ " : "▸ "}
-                    {expanded[closedKey(group.phase)] === true ? t("roadmap.hideClosed") : t("roadmap.showClosed")} (
-                    {closed().length})
-                  </button>
-                  <Show when={expanded[closedKey(group.phase)] === true}>
-                    <For each={closed()}>
-                      {(stage) => (
-                        <StageRow
-                          stage={stage}
-                          match={matches().get(stage.id)}
-                          open={stageOpen(stage.id)}
-                          selected={selectedStage() === stage.id}
-                          editable={canEdit()}
-                          onToggle={() => toggleStage(stage)}
-                          onOpenSession={openSession}
-                          onAccept={() => accept(stage)}
-                          onReopen={() => reopen(stage)}
-                          onResetOwner={() => resetOwner(stage)}
-                          onEditNotes={() => void editNotes(stage)}
-                        />
-                      )}
-                    </For>
+      <Show when={listShown()}>
+        <div class="ow-roadmap-list" data-stale={stale() ? "true" : undefined}>
+          <Show when={loading() && snapshot() === undefined && !missing()}>
+            <p class="ow-roadmap-note">{t("roadmap.loading")}</p>
+          </Show>
+          <Show when={missing() && !loading()}>
+            <div class="ow-roadmap-empty">
+              <p class="ow-roadmap-empty-title">{t("roadmap.empty")}</p>
+              <p class="ow-roadmap-note">{t("roadmap.emptyHint")}</p>
+            </div>
+          </Show>
+          <Show when={snapshot() !== undefined && groups().length === 0 && !missing()}>
+            <p class="ow-roadmap-note">{t("roadmap.noStages")}</p>
+          </Show>
+          <For each={groups()}>
+            {(group) => {
+              const open = () => group.stages.filter((stage) => !isClosed(stage))
+              const closed = () => group.stages.filter(isClosed)
+              return (
+                <section class="ow-roadmap-group">
+                  <Show when={group.phase}>
+                    {(phase) => <h3 class="ow-roadmap-phase">{phase()}</h3>}
                   </Show>
-                </Show>
-              </section>
-            )
-          }}
-        </For>
-      </div>
+                  <For each={open()}>
+                    {(stage) => (
+                      <StageRow
+                        stage={stage}
+                        match={matches().get(stage.id)}
+                        open={stageOpen(stage.id)}
+                        selected={selectedStage() === stage.id}
+                        editable={canEdit()}
+                        onToggle={() => toggleStage(stage)}
+                        onOpenSession={openSession}
+                        onAccept={() => accept(stage)}
+                        onReopen={() => reopen(stage)}
+                        onResetOwner={() => resetOwner(stage)}
+                        onEditNotes={() => void editNotes(stage)}
+                      />
+                    )}
+                  </For>
+                  <Show when={closed().length > 0}>
+                    <button type="button" class="ow-roadmap-closed-toggle" onClick={() => toggle(closedKey(group.phase))}>
+                      {expanded[closedKey(group.phase)] === true ? "▾ " : "▸ "}
+                      {expanded[closedKey(group.phase)] === true ? t("roadmap.hideClosed") : t("roadmap.showClosed")} (
+                      {closed().length})
+                    </button>
+                    <Show when={expanded[closedKey(group.phase)] === true}>
+                      <For each={closed()}>
+                        {(stage) => (
+                          <StageRow
+                            stage={stage}
+                            match={matches().get(stage.id)}
+                            open={stageOpen(stage.id)}
+                            selected={selectedStage() === stage.id}
+                            editable={canEdit()}
+                            onToggle={() => toggleStage(stage)}
+                            onOpenSession={openSession}
+                            onAccept={() => accept(stage)}
+                            onReopen={() => reopen(stage)}
+                            onResetOwner={() => resetOwner(stage)}
+                            onEditNotes={() => void editNotes(stage)}
+                          />
+                        )}
+                      </For>
+                    </Show>
+                  </Show>
+                </section>
+              )
+            }}
+          </For>
+        </div>
+      </Show>
     </div>
   )
 }

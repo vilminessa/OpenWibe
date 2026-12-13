@@ -5,20 +5,14 @@
  */
 import type { JSX } from "solid-js"
 import { createMemo, createUniqueId, For, Show } from "solid-js"
-import type { GraphEdge } from "./layout"
-import { buildGraph } from "./layout"
+import type { GraphEdge, GraphOrientation, NodeBox } from "./layout"
+import { buildGraph, edgePath, graphSize, NODE_H, NODE_W, nodeBox } from "./layout"
 import type { StageActivityMatch } from "./match"
 import type { RoadmapStage } from "./model"
 import { runningCount } from "./ui"
 
-/** One stage card's width. */
-export const NODE_W = 148
-/** One stage card's height. */
-export const NODE_H = 32
-/** The horizontal gap between two layers. */
-export const LAYER_GAP = 48
-/** The vertical gap between two rows. */
-export const ROW_GAP = 10
+// The card and gap sizes live with the layout helpers; they stay exported here for the views that size around them.
+export { LAYER_GAP, NODE_H, NODE_W, ROW_GAP } from "./layout"
 
 /** Space around the graph inside its SVG. */
 const PAD = 12
@@ -27,15 +21,10 @@ const TITLE_CHARS = 20
 /** How many fit beside a running badge. */
 const TITLE_CHARS_BADGE = 15
 
-interface Point {
-  x: number
-  y: number
-}
-
 interface PlacedEdge {
   edge: GraphEdge
-  from: Point
-  to: Point
+  from: NodeBox
+  to: NodeBox
 }
 
 /** Cuts a title to a number of characters, ending it with an ellipsis. */
@@ -43,38 +32,29 @@ function truncate(text: string, limit: number): string {
   return text.length <= limit ? text : `${text.slice(0, Math.max(1, limit - 1))}…`
 }
 
-/** The cubic curve from a parent's right edge to a child's left edge. */
-function edgePath(from: Point, to: Point): string {
-  const x1 = from.x + NODE_W
-  const y1 = from.y + NODE_H / 2
-  const x2 = to.x
-  const y2 = to.y + NODE_H / 2
-  const bend = Math.max(16, Math.abs(x2 - x1) / 2)
-  return `M ${x1} ${y1} C ${x1 + bend} ${y1}, ${x2 - bend} ${y2}, ${x2} ${y2}`
-}
-
 /**
  * The graph of a roadmap. Nodes are cards at their layer and row, edges curve between them, and a selected card is
  * outlined; the running badge counts the subagents working on a stage. An empty roadmap renders nothing, as the
- * view around it already says it is empty.
+ * view around it already says it is empty. The orientation lays the layers left to right or top to bottom.
  */
 export function RoadmapGraph(props: {
   stages: readonly RoadmapStage[]
   matches: Map<string, StageActivityMatch>
   selected: string | undefined
   onSelect: (stageID: string) => void
+  orientation?: GraphOrientation
 }): JSX.Element {
   // Marker ids are per instance: the widget and the panel can show the same graph in one window.
   const markerPrefix = createUniqueId()
+  const orientation = (): GraphOrientation => props.orientation ?? "horizontal"
 
   const layout = createMemo(() => {
     const graph = buildGraph(props.stages)
-    const places = new Map<string, Point>()
+    const direction = orientation()
+    const places = new Map<string, NodeBox>()
     for (const node of graph.nodes) {
-      places.set(node.stage.id, {
-        x: PAD + node.layer * (NODE_W + LAYER_GAP),
-        y: PAD + node.row * (NODE_H + ROW_GAP),
-      })
+      const box = nodeBox(node, direction)
+      places.set(node.stage.id, { ...box, x: box.x + PAD, y: box.y + PAD })
     }
     const edges: PlacedEdge[] = []
     for (const edge of graph.edges) {
@@ -83,8 +63,9 @@ export function RoadmapGraph(props: {
       if (from === undefined || to === undefined) continue
       edges.push({ edge, from, to })
     }
-    const width = graph.layers === 0 ? 0 : PAD * 2 + graph.layers * NODE_W + (graph.layers - 1) * LAYER_GAP
-    const height = graph.rows === 0 ? 0 : PAD * 2 + graph.rows * NODE_H + (graph.rows - 1) * ROW_GAP
+    const size = graphSize(graph, direction)
+    const width = graph.nodes.length === 0 ? 0 : size.width + PAD * 2
+    const height = graph.nodes.length === 0 ? 0 : size.height + PAD * 2
     return { graph, places, edges, width, height }
   })
 
@@ -92,7 +73,7 @@ export function RoadmapGraph(props: {
 
   return (
     <Show when={layout().graph.nodes.length > 0}>
-      <div class="ow-roadmap-graph-scroll">
+      <div class="ow-roadmap-graph-scroll" data-orientation={orientation()}>
         <svg
           class="ow-roadmap-graph"
           width={layout().width}
@@ -122,14 +103,15 @@ export function RoadmapGraph(props: {
               <path
                 class="ow-roadmap-edge"
                 data-kind={placed.edge.kind}
-                d={edgePath(placed.from, placed.to)}
+                d={edgePath(placed.from, placed.to, orientation())}
                 marker-end={marker(placed.edge.kind)}
               />
             )}
           </For>
           <For each={layout().graph.nodes}>
             {(node) => {
-              const place = (): Point => layout().places.get(node.stage.id) ?? { x: 0, y: 0 }
+              const box = (): NodeBox =>
+                layout().places.get(node.stage.id) ?? { x: 0, y: 0, width: NODE_W, height: NODE_H }
               const running = (): number => runningCount(props.matches.get(node.stage.id))
               const title = (): string => node.stage.title || node.stage.id
               const select = (): void => props.onSelect(node.stage.id)
@@ -139,7 +121,7 @@ export function RoadmapGraph(props: {
                   data-status={node.stage.status}
                   data-running={running() > 0 ? "true" : undefined}
                   data-selected={props.selected === node.stage.id ? "true" : undefined}
-                  transform={`translate(${place().x} ${place().y})`}
+                  transform={`translate(${box().x} ${box().y})`}
                   role="button"
                   tabindex="0"
                   aria-label={title()}
@@ -151,16 +133,21 @@ export function RoadmapGraph(props: {
                   }}
                 >
                   <title>{title()}</title>
-                  <rect class="ow-roadmap-node-box" width={NODE_W} height={NODE_H} rx={6} />
-                  <circle class="ow-roadmap-node-dot" cx={11} cy={NODE_H / 2} r={3.5} />
-                  <text class="ow-roadmap-node-title" x={21} y={NODE_H / 2} dominant-baseline="central">
+                  <rect class="ow-roadmap-node-box" width={box().width} height={box().height} rx={6} />
+                  <circle class="ow-roadmap-node-dot" cx={11} cy={box().height / 2} r={3.5} />
+                  <text
+                    class="ow-roadmap-node-title"
+                    x={21}
+                    y={box().height / 2}
+                    dominant-baseline="central"
+                  >
                     {truncate(title(), running() > 0 ? TITLE_CHARS_BADGE : TITLE_CHARS)}
                   </text>
                   <Show when={running() > 0}>
                     <text
                       class="ow-roadmap-node-badge"
-                      x={NODE_W - 8}
-                      y={NODE_H / 2}
+                      x={box().width - 8}
+                      y={box().height / 2}
                       text-anchor="end"
                       dominant-baseline="central"
                     >

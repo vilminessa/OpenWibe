@@ -1,11 +1,20 @@
 /// <reference types="bun" />
 import { describe, expect, test } from "bun:test"
-import type { GraphEdge } from "./layout"
-import { buildGraph, graphIssues } from "./layout"
+import type { GraphEdge, GraphNode, NodeBox } from "./layout"
+import { buildGraph, edgePath, graphIssues, graphSize, nodeBox } from "./layout"
 import type { RoadmapStage } from "./model"
 
 function stage(id: string, extra: Partial<RoadmapStage> = {}): RoadmapStage {
   return { id, title: id, status: "planned", order: 0, updatedAt: "t", ...extra }
+}
+
+function node(id: string, layer: number, row: number): GraphNode {
+  return { stage: stage(id), layer, row }
+}
+
+/** The numbers of an SVG path, in the order they are written. */
+function numbers(path: string): number[] {
+  return (path.match(/-?\d+(?:\.\d+)?/g) ?? []).map(Number)
 }
 
 function placed(graph: ReturnType<typeof buildGraph>): [string, number, number][] {
@@ -197,5 +206,124 @@ describe("graphIssues", () => {
   test("is empty for a graph without cycles", () => {
     expect(graphIssues(buildGraph([stage("a"), stage("b", { dependsOn: ["a"] })]))).toEqual([])
     expect(graphIssues(buildGraph([]))).toEqual([])
+  })
+})
+
+describe("nodeBox", () => {
+  test("steps right and down by layer and row horizontally", () => {
+    expect(nodeBox(node("a", 0, 0), "horizontal")).toEqual({ x: 0, y: 0, width: 148, height: 32 })
+    expect(nodeBox(node("a", 2, 3), "horizontal")).toEqual({
+      x: 2 * (148 + 48),
+      y: 3 * (32 + 10),
+      width: 148,
+      height: 32,
+    })
+  })
+
+  test("swaps the axes vertically", () => {
+    expect(nodeBox(node("a", 0, 0), "vertical")).toEqual({ x: 0, y: 0, width: 148, height: 32 })
+    expect(nodeBox(node("a", 2, 3), "vertical")).toEqual({
+      x: 3 * (148 + 10),
+      y: 2 * (32 + 48),
+      width: 148,
+      height: 32,
+    })
+  })
+
+  test("is monotonic along each axis in both orientations", () => {
+    for (const orientation of ["horizontal", "vertical"] as const) {
+      const origin = nodeBox(node("a", 0, 0), orientation)
+      const deeper = nodeBox(node("a", 1, 0), orientation)
+      const lower = nodeBox(node("a", 0, 1), orientation)
+      const both = nodeBox(node("a", 1, 1), orientation)
+      const along = orientation === "horizontal" ? "x" : "y"
+      const across = orientation === "horizontal" ? "y" : "x"
+      expect(deeper[along]).toBeGreaterThan(origin[along])
+      expect(deeper[across]).toBe(origin[across])
+      expect(lower[across]).toBeGreaterThan(origin[across])
+      expect(lower[along]).toBe(origin[along])
+      expect(both[along]).toBe(deeper[along])
+      expect(both[across]).toBe(lower[across])
+    }
+  })
+
+  test("takes custom metrics", () => {
+    const metrics = { nodeWidth: 100, nodeHeight: 20, layerGap: 10, rowGap: 5 }
+    expect(nodeBox(node("a", 2, 3), "horizontal", metrics)).toEqual({
+      x: 2 * 110,
+      y: 3 * 25,
+      width: 100,
+      height: 20,
+    })
+    expect(nodeBox(node("a", 2, 3), "vertical", metrics)).toEqual({
+      x: 3 * 105,
+      y: 2 * 30,
+      width: 100,
+      height: 20,
+    })
+  })
+})
+
+describe("graphSize", () => {
+  test("is empty for an empty roadmap in both orientations", () => {
+    expect(graphSize(buildGraph([]), "horizontal")).toEqual({ width: 0, height: 0 })
+    expect(graphSize(buildGraph([]), "vertical")).toEqual({ width: 0, height: 0 })
+  })
+
+  test("is one card for a single stage", () => {
+    const graph = buildGraph([stage("a")])
+    expect(graphSize(graph, "horizontal")).toEqual({ width: 148, height: 32 })
+    expect(graphSize(graph, "vertical")).toEqual({ width: 148, height: 32 })
+  })
+
+  test("counts layers along the axis and rows across it", () => {
+    const graph = buildGraph([stage("a"), stage("b", { dependsOn: ["a"] }), stage("c", { dependsOn: ["a"] })])
+    expect(graph.layers).toBe(2)
+    expect(graph.rows).toBe(2)
+    expect(graphSize(graph, "horizontal")).toEqual({ width: 2 * 148 + 48, height: 2 * 32 + 10 })
+    expect(graphSize(graph, "vertical")).toEqual({ width: 2 * 148 + 10, height: 2 * 32 + 48 })
+  })
+
+  test("grows in width horizontally and in height vertically as layers are added", () => {
+    const small = buildGraph([stage("a")])
+    const chain = buildGraph([stage("a"), stage("b", { dependsOn: ["a"] })])
+    expect(graphSize(chain, "horizontal").width).toBeGreaterThan(graphSize(small, "horizontal").width)
+    expect(graphSize(chain, "horizontal").height).toBe(graphSize(small, "horizontal").height)
+    expect(graphSize(chain, "vertical").height).toBeGreaterThan(graphSize(small, "vertical").height)
+    expect(graphSize(chain, "vertical").width).toBe(graphSize(small, "vertical").width)
+  })
+})
+
+describe("edgePath", () => {
+  const from: NodeBox = { x: 10, y: 20, width: 148, height: 32 }
+  const to: NodeBox = { x: 200, y: 90, width: 148, height: 32 }
+
+  test("leaves a parent's right centre and reaches a child's left centre horizontally", () => {
+    const values = numbers(edgePath(from, to, "horizontal"))
+    expect(values).toHaveLength(8)
+    expect(values[0]).toBe(from.x + from.width)
+    expect(values[1]).toBe(from.y + from.height / 2)
+    expect(values[6]).toBe(to.x)
+    expect(values[7]).toBe(to.y + to.height / 2)
+    // The control points bend forward, so the curve leaves and enters the boxes straight.
+    expect(values[2]).toBeGreaterThan(values[0])
+    expect(values[4]).toBeLessThan(values[6])
+  })
+
+  test("leaves a parent's bottom centre and reaches a child's top centre vertically", () => {
+    const values = numbers(edgePath(from, to, "vertical"))
+    expect(values).toHaveLength(8)
+    expect(values[0]).toBe(from.x + from.width / 2)
+    expect(values[1]).toBe(from.y + from.height)
+    expect(values[6]).toBe(to.x + to.width / 2)
+    expect(values[7]).toBe(to.y)
+    expect(values[3]).toBeGreaterThan(values[1])
+    expect(values[5]).toBeLessThan(values[7])
+  })
+
+  test("keeps a minimum bend between close boxes", () => {
+    const close: NodeBox = { ...from, x: from.x + from.width + 1 }
+    const values = numbers(edgePath(from, close, "horizontal"))
+    expect(values[2]).toBe(values[0] + 16)
   })
 })

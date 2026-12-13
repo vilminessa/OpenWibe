@@ -92,6 +92,23 @@ export const ROADMAP_STYLE = `
   opacity: 1;
 }
 
+/* The view bar holds the mode chips and, while the graph is shown, the list toggle at the far end. */
+.ow-roadmap-view-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5em;
+  padding: 0 0.75em 0.35em;
+}
+
+.ow-roadmap-view-bar .ow-roadmap-view-switch {
+  margin: 0;
+}
+
+.ow-roadmap-list-toggle {
+  margin-left: auto;
+}
+
 /* The graph scrolls both ways: a wide plan keeps its columns, a tall one is capped. */
 .ow-roadmap-graph-scroll {
   flex: 0 1 auto;
@@ -104,6 +121,11 @@ export const ROADMAP_STYLE = `
   border: 1px solid rgba(127, 127, 127, 0.2);
   border-radius: 8px;
   background: rgba(127, 127, 127, 0.04);
+}
+
+/* A vertical graph grows with its layers instead of its rows: it gets a taller cap than the horizontal one. */
+.ow-roadmap-graph-scroll[data-orientation="vertical"] {
+  max-height: 360px;
 }
 
 .ow-roadmap-graph {
