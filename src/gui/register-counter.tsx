@@ -1,6 +1,6 @@
 import type { MountedSession, SetupContext } from "@opencode/plugin/gui"
 import { Slot, Style, TitlebarItem, usePlugin } from "@opencode/plugin/gui"
-import type { Element } from "solid-js"
+import type { JSX } from "solid-js"
 import { Show } from "solid-js"
 import { SubagentBadge } from "./components/SubagentBadge"
 import { projectCounts, readProjectCounts } from "./counts"
@@ -28,7 +28,7 @@ const COUNTER_STYLE = `
  * The running-subagent counter beside a session header or at the end of the side panel's strip. It reads the
  * session from props where it renders, so a routed session switch updates it without a remount.
  */
-function SessionSubagentBadge(props: { session: MountedSession; compact?: boolean }): Element {
+function SessionSubagentBadge(props: { session: MountedSession; compact?: boolean }): JSX.Element {
   const ctx = usePlugin()
   const counts = projectCounts(() => props.session.server.data, () => projectSource(props.session))
   return (

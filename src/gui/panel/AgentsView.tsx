@@ -1,6 +1,6 @@
 import type { Context, MountedSession } from "@opencode/plugin/gui"
 import { createKeyed, usePlugin } from "@opencode/plugin/gui"
-import type { Element } from "solid-js"
+import type { JSX } from "solid-js"
 import { createMemo, For, Show } from "solid-js"
 import { SubagentBadge } from "../components/SubagentBadge"
 import { OUTSIDE_WORKTREE, projectCounts, readProjectCounts } from "../counts"
@@ -17,7 +17,7 @@ const muted = "opacity:0.65"
  * The trigger of the agents tab: its title and the project's running-subagent badge. It reads the routed session
  * where it renders, so a session switch updates the count without a remount.
  */
-export function AgentsTabLabel(props: { ctx: Context; session: MountedSession }): Element {
+export function AgentsTabLabel(props: { ctx: Context; session: MountedSession }): JSX.Element {
   return (
     <Show when={props.session} keyed>
       {(session) => {
@@ -41,7 +41,7 @@ function openActivity(ctx: Context, session: MountedSession, activity: SubagentA
  * The agents tab: every worktree of the project with its branch, running subagents and their activities. Activities
  * outside every worktree get a row of their own. A click opens the subagent's session.
  */
-export function AgentsView(props: { session: MountedSession }): Element {
+export function AgentsView(props: { session: MountedSession }): JSX.Element {
   const ctx = usePlugin()
   const panel = useOptionalPanel()
   const source = useWorktrees(ctx, props.session)
@@ -147,7 +147,7 @@ function WorktreeSection(props: {
   directory: string
   root: string
   activities: readonly SubagentActivity[]
-}): Element {
+}): JSX.Element {
   const branch = () => props.session.server.data.location.vcs.info({ directory: props.directory })?.branch.current
   return (
     <section style="display:flex;flex-direction:column;gap:0.2em">
@@ -172,7 +172,7 @@ function WorktreeSection(props: {
   )
 }
 
-function ActivityList(props: { session: MountedSession; activities: readonly SubagentActivity[] }): Element {
+function ActivityList(props: { session: MountedSession; activities: readonly SubagentActivity[] }): JSX.Element {
   const ctx = usePlugin()
   return (
     <ul style="list-style:none;margin:0;padding:0 0 0 0.75em;display:flex;flex-direction:column;gap:0.1em">

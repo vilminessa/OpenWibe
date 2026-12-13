@@ -1,6 +1,6 @@
 import type { Context, MountedSession, PanelTab } from "@opencode/plugin/gui"
 import { Command, MenuItem, Panel, Style } from "@opencode/plugin/gui"
-import type { Element } from "solid-js"
+import type { JSX } from "solid-js"
 import { createSignal, Match, Show, Switch } from "solid-js"
 import { readProjectCounts } from "./counts"
 import { AgentsTabLabel, AgentsView } from "./panel/AgentsView"
@@ -22,7 +22,7 @@ function openPanel(ctx: Context, tab: string): void {
  * The narrow-screen view of the panel: one view for the whole panel, with a small switcher between the agents and
  * git tabs. The host passes a tab with the panel's id here, so the two views are chosen locally.
  */
-function MobilePanel(props: { ctx: Context; session: MountedSession }): Element {
+function MobilePanel(props: { ctx: Context; session: MountedSession }): JSX.Element {
   const [tab, setTab] = createSignal(AGENTS)
   const chip = (id: string): string =>
     `padding:0.15em 0.6em;border:1px solid ${

@@ -1,7 +1,7 @@
 import type { MountedSession, Mutable, Persisted } from "@opencode/plugin/gui"
 import { usePlugin } from "@opencode/plugin/gui"
-import type { Element as SolidElement } from "solid-js"
-import { createEffect, createMemo, createSignal, Match, onCleanup, Show, Switch } from "solid-js"
+import type { JSX } from "solid-js"
+import { createEffect, createMemo, createSignal, Match, on, onCleanup, Show, Switch } from "solid-js"
 import { SubagentBadge } from "../components/SubagentBadge"
 import { readProjectCounts } from "../counts"
 import { AgentsView } from "../panel/AgentsView"
@@ -30,7 +30,7 @@ interface DragOrigin {
  * running-subagent count while the card is closed. It docks to the bottom-left corner until the user drags it, and
  * keeps its place, view and state in the plugin's global store.
  */
-export function WibeWidget(props: { widget: Persisted<WidgetState, WidgetState> }): SolidElement {
+export function WibeWidget(props: { widget: Persisted<WidgetState, WidgetState> }): JSX.Element {
   const ctx = usePlugin()
   const [element, setElement] = createSignal<HTMLDivElement>()
   const [drag, setDrag] = createSignal<{ x: number; y: number }>()
@@ -183,22 +183,21 @@ export function WibeWidget(props: { widget: Persisted<WidgetState, WidgetState> 
 
   // The card unmounts while the widget is closed: end its observer and pending measure with it, not at the next
   // attach, so the detached node is not kept alive.
-  createEffect(
-    () => open(),
-    (isOpen) => {
-      if (isOpen) return
-      observer?.disconnect()
-      observer = undefined
-      if (frame !== undefined) cancelAnimationFrame(frame)
-      frame = undefined
-      setElement(undefined)
-    },
-  )
+  createEffect(() => {
+    if (open()) return
+    observer?.disconnect()
+    observer = undefined
+    if (frame !== undefined) cancelAnimationFrame(frame)
+    frame = undefined
+    setElement(undefined)
+  })
 
   // A stored position follows the card's state and size: a tab switch or an expansion must not leave it off-screen.
   createEffect(
-    () => [state().x, state().y, state().placed, collapsed(), tab()] as const,
-    () => keepOnScreen(),
+    on(
+      () => [state().x, state().y, state().placed, collapsed(), tab()] as const,
+      () => keepOnScreen(),
+    ),
   )
 
   window.addEventListener("resize", keepOnScreen)

@@ -1,6 +1,6 @@
 import type { MountedSession } from "@opencode/plugin/gui"
 import { createKeyed, createLatest, usePlugin } from "@opencode/plugin/gui"
-import type { Element } from "solid-js"
+import type { JSX } from "solid-js"
 import { createMemo, createSignal, For, Match, Show, Switch } from "solid-js"
 import type { FileChange } from "../git"
 import { aggregate, relativePath, statusMap } from "../git"
@@ -25,7 +25,7 @@ function statusColor(status: FileChange["status"]): string {
  * file's change. Statuses and directory listings load only while the tab is visible; quick worktree switches are
  * debounced, so only the last choice is requested.
  */
-export function GitView(props: { session: MountedSession }): Element {
+export function GitView(props: { session: MountedSession }): JSX.Element {
   const ctx = usePlugin()
   const panel = useOptionalPanel()
   // Outside a panel, such as in the floating widget, the view is shown whenever it renders.

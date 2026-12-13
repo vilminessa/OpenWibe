@@ -1,7 +1,8 @@
 import type { FileSystemEntry } from "@opencode/client/promise"
 import { createKeyed, usePlugin } from "@opencode/plugin/gui"
-import type { Element } from "solid-js"
-import { createMemo, createStore, For, onCleanup, Show } from "solid-js"
+import type { JSX } from "solid-js"
+import { createMemo, Index, onCleanup, Show } from "solid-js"
+import { createStore } from "solid-js/store"
 import type { FileChange } from "../git"
 import { normalizePath } from "../worktrees"
 import {
@@ -29,7 +30,7 @@ export interface GitTreeProps {
  * The file tree of one worktree, listed over the client one expanded directory at a time. Change markers come from
  * the VCS status map, matched by path.
  */
-export function GitTree(props: GitTreeProps): Element {
+export function GitTree(props: GitTreeProps): JSX.Element {
   return (
     <ApiTree
       directory={props.directory}
@@ -54,7 +55,7 @@ interface DirectoryState {
   error?: string
 }
 
-function ApiTree(props: GitTreeProps): Element {
+function ApiTree(props: GitTreeProps): JSX.Element {
   const ctx = usePlugin()
   const [cache, setCache] = createStore<Record<string, DirectoryState>>({})
   const [expanded, setExpanded] = createStore<Record<string, boolean>>({})
@@ -71,22 +72,16 @@ function ApiTree(props: GitTreeProps): Element {
     const directory = props.directory
     const cacheKey = key(path)
     if (cache[cacheKey]?.entries !== undefined || cache[cacheKey]?.loading === true) return
-    setCache((state) => {
-      state[cacheKey] = { loading: true, error: undefined }
-    })
+    setCache(cacheKey, { loading: true, error: undefined })
     void ctx.client.file
       .list({ location: { directory }, path: path === "" ? undefined : path }, { signal: controller.signal })
       .then((result) => {
         if (controller.signal.aborted) return
-        setCache((state) => {
-          state[cacheKey] = { entries: result.data, loading: false }
-        })
+        setCache(cacheKey, { entries: result.data, loading: false })
       })
       .catch((error: unknown) => {
         if (controller.signal.aborted) return
-        setCache((state) => {
-          state[cacheKey] = { loading: false, error: errorMessage(error) }
-        })
+        setCache(cacheKey, { loading: false, error: errorMessage(error) })
       })
   }
 
@@ -126,21 +121,17 @@ function ApiTree(props: GitTreeProps): Element {
   const toggle = (path: string): void => {
     const cacheKey = key(path)
     if (expanded[cacheKey] === true) {
-      setExpanded((state) => {
-        state[cacheKey] = false
-      })
+      setExpanded(cacheKey, false)
       return
     }
-    setExpanded((state) => {
-      state[cacheKey] = true
-    })
+    setExpanded(cacheKey, true)
     load(path)
   }
 
   const root = () => cache[key("")]
   return (
     <div class="ow-tree">
-      <For each={rows()} keyed={false}>
+      <Index each={rows()}>
         {(row) => {
           const state = () => cache[key(row().path)]
           return (
@@ -162,7 +153,7 @@ function ApiTree(props: GitTreeProps): Element {
             />
           )
         }}
-      </For>
+      </Index>
       <Show when={root()?.loading === true}>
         <TreeServiceRow guides={[]} last={root()?.error === undefined} text="…" />
       </Show>
@@ -182,7 +173,7 @@ function ApiTree(props: GitTreeProps): Element {
 }
 
 /** The gutter of one row: ancestor guides and the row's own elbow, drawn as fixed-width cells. */
-function TreeGutter(props: { guides: readonly boolean[]; last: boolean }): Element {
+function TreeGutter(props: { guides: readonly boolean[]; last: boolean }): JSX.Element {
   return (
     <span class="ow-tree-gutter" aria-hidden="true">
       {treeCells(props.guides, props.last).map((cell) => (
@@ -199,7 +190,7 @@ export function TreeServiceRow(props: {
   text: string
   error?: boolean
   onClick?: () => void
-}): Element {
+}): JSX.Element {
   const row = () =>
     props.error === true ? "ow-tree-row ow-tree-row-service ow-tree-error" : "ow-tree-row ow-tree-row-service"
   const text = () => (
@@ -236,7 +227,7 @@ function TreeRow(props: {
   detail?: string
   detailError?: boolean
   onClick: () => void
-}): Element {
+}): JSX.Element {
   const color = () => changeColor(props.change)
   return (
     <button

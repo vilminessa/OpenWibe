@@ -1,4 +1,4 @@
-import type { Element } from "solid-js"
+import type { JSX } from "solid-js"
 import { Show } from "solid-js"
 
 /** What the badge shows: the number of running subagents, and a compact form without extra chrome. */
@@ -13,7 +13,7 @@ export interface SubagentBadgeProps {
  * A small pill with the number of running subagents. It renders nothing while the count is zero, and follows the
  * count reactively, so a caller can pass a getter-backed value without remounting.
  */
-export function SubagentBadge(props: SubagentBadgeProps): Element {
+export function SubagentBadge(props: SubagentBadgeProps): JSX.Element {
   return (
     <Show when={props.count > 0}>
       <span
