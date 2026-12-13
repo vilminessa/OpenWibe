@@ -14,9 +14,9 @@ const usage = (input: number) => ({
 })
 
 const sessions: StatsSession[] = [
-  { id: "root", location: { directory: "C:/p" }, tokens: usage(10), cost: 1 },
+  { id: "root", projectID: "p", location: { directory: "C:/p" }, tokens: usage(10), cost: 1 },
   { id: "child", parentID: "root", location: { directory: "C:/p/wt" }, tokens: usage(5), cost: 0.5 },
-  { id: "other", location: { directory: "C:/q" }, tokens: usage(1), cost: 0.1 },
+  { id: "other", projectID: "q", location: { directory: "C:/q" }, tokens: usage(1), cost: 0.1 },
 ]
 
 const jobs: Record<string, readonly ShellJobLike[]> = {
@@ -62,11 +62,20 @@ describe("readTokenStats", () => {
 })
 
 describe("readShellStats", () => {
-  test("collects running shells from every root, with their session's directory", () => {
+  test("collects running shells from every root, with their session's directory and their root's project", () => {
     expect(readShellStats(data())).toEqual([
-      { jobID: "s1", sessionID: "child", command: "bun test", started: 5, directory: "C:/p/wt" },
-      { jobID: "s2", sessionID: "other", command: "ls", started: 9, directory: "C:/q" },
+      { jobID: "s1", sessionID: "child", command: "bun test", started: 5, directory: "C:/p/wt", projectID: "p" },
+      { jobID: "s2", sessionID: "other", command: "ls", started: 9, directory: "C:/q", projectID: "q" },
     ])
+  })
+
+  test("leaves the project undefined when the root has none", () => {
+    const bare: StatsSession[] = [{ id: "root", location: { directory: "C:/p" } }]
+    const shellJobs: Record<string, readonly ShellJobLike[]> = {
+      root: [{ id: "s1", kind: "shell", status: "running", sessionID: "root" }],
+    }
+    const stats = readShellStats({ session: { list: () => bare }, job: { list: (id) => shellJobs[id] ?? [] } })
+    expect(stats[0].projectID).toBeUndefined()
   })
 
   test("has none without the jobs API", () => {

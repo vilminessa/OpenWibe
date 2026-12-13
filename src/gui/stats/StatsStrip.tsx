@@ -1,7 +1,7 @@
 import type { Context, MountedSession } from "@opencode/plugin/gui"
 import { usePlugin } from "@opencode/plugin/gui"
 import type { JSX } from "solid-js"
-import { createMemo, For, Show } from "solid-js"
+import { createMemo, Show } from "solid-js"
 import { useOptionalPanel } from "../panel/use-panel"
 import { useNow } from "./clock"
 import type { DurationLabels } from "./format"
@@ -9,9 +9,6 @@ import { formatDuration, formatTokens, formatUSD } from "./format"
 import { readShellStats, readTokenStats } from "./read"
 import type { ShellActivity } from "./shells"
 import { EMPTY_TOKENS, totalTokens } from "./tokens"
-
-/** How many running commands the strip lists before folding the rest into a count. */
-const SHELL_ROWS = 5
 
 /** The duration unit names of the interface language. */
 export function durationLabels(ctx: Context): DurationLabels {
@@ -25,10 +22,10 @@ export function durationLabels(ctx: Context): DurationLabels {
 }
 
 /**
- * The work summary under the agents header: running agents and shells, the server-wide token usage and cost, the
- * longest running command, and the running commands themselves. It reads the server's synced data, so it updates
- * with it and polls nothing. Elapsed readouts tick once a second only while the panel is visible and something runs,
- * and `now` is read in the leaf spans, never in the aggregates above them.
+ * The work summary under the agents header: running agents and shells, the server-wide token usage and cost, and the
+ * longest running command. The running commands themselves are listed per project in the agents view. It reads the
+ * server's synced data, so it updates with it and polls nothing. Elapsed readouts tick once a second only while the
+ * panel is visible and something runs, and `now` is read in the leaf spans, never in the aggregates above them.
  */
 export function StatsStrip(props: { session: MountedSession; agents: number }): JSX.Element {
   const ctx = usePlugin()
@@ -108,26 +105,6 @@ export function StatsStrip(props: { session: MountedSession; agents: number }): 
             <span class="ow-stat-label">{ctx.t("stats.longest")}</span>
           </span>
         )}
-      </Show>
-      <Show when={hasJobs() && running() > 0}>
-        <div style="display:flex;flex-direction:column;gap:0.1em;min-width:0;flex-basis:100%">
-          <For each={shells().slice(0, SHELL_ROWS)}>
-            {(shell) => (
-              <div class="ow-work-row" title={[shell.command, shell.directory].filter(Boolean).join("\n")}>
-                <span aria-hidden="true" style="opacity:0.6">
-                  ▣
-                </span>
-                <span class="ow-work-command">{ctx.t("shells.row")}</span>
-                <Show when={shell.started}>
-                  {(started) => <span class="ow-elapsed">{formatDuration(now() - started(), durationLabels(ctx))}</span>}
-                </Show>
-              </div>
-            )}
-          </For>
-          <Show when={running() > SHELL_ROWS}>
-            <span class="ow-stats-muted">+{running() - SHELL_ROWS}</span>
-          </Show>
-        </div>
       </Show>
       <Show when={hasJobs() && props.session.pending && !shellState().error}>
         <span class="ow-stats-muted">{ctx.t("shells.loading")}</span>

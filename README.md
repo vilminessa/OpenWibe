@@ -68,6 +68,10 @@ The project knowledge base lives in [`docs/`](docs/OpenWibe.md) as an Obsidian v
 - External behavior has to be checked manually in the app; the automated tests cover only the pure logic.
 - The UI is available in English and Russian only.
 
+## Releases
+
+Releases are cut from tags by CI: a `v*` tag (for example `v0.2.0`) publishes a stable GitHub Release, a `b*` tag (for example `b0.2.0`) publishes a pre-release. The attached `openwibe-<tag>.zip` contains `package.json` (stamped with the tag version), `README.md`, `LICENSE`, `CHANGELOG.md` and the built `dist/` GUI bundle.
+
 ## License
 
 OpenWibe is free software released under the [GNU General Public License v3.0](LICENSE) (GPL-3.0-only). You may redistribute it and/or modify it under the terms of the GPL as published by the Free Software Foundation, version 3.

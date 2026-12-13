@@ -39,15 +39,23 @@ export function readTokenStats(data: StatsData): { tokens: TokenLike; cost: numb
 
 /**
  * The running shell commands of the server. Each root's job list already covers its subtree, and the aggregation
- * dedupes across roots. A server without the jobs API has none.
+ * dedupes across roots. A command carries the project of the root session that listed it. A server without the jobs
+ * API has none.
  */
 export function readShellStats(data: StatsData): ShellActivity[] {
   const jobs = data.job
   if (jobs === undefined || typeof jobs.list !== "function") return []
+  const sessions = data.session.list()
+  const projectBySession = new Map<string, string | undefined>()
+  for (const session of sessions) projectBySession.set(session.id, session.projectID)
   const jobsByRoot = new Map<string, readonly ShellJobLike[]>()
-  for (const rootID of topSessions(data.session.list())) {
+  for (const rootID of topSessions(sessions)) {
     const list = jobs.list(rootID)
     if (list.length > 0) jobsByRoot.set(rootID, list)
   }
-  return aggregateShells(jobsByRoot, (sessionID) => data.session.get?.(sessionID)?.location?.directory)
+  return aggregateShells(
+    jobsByRoot,
+    (sessionID) => data.session.get?.(sessionID)?.location?.directory,
+    (rootID) => projectBySession.get(rootID),
+  )
 }

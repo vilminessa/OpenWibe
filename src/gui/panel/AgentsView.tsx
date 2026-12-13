@@ -5,9 +5,18 @@ import { createEffect, createMemo, For, Show } from "solid-js"
 import { createStore } from "solid-js/store"
 import { SubagentBadge } from "../components/SubagentBadge"
 import type { CountsProject, ProjectCounts } from "../counts"
-import { emptyGlobalCounts, OUTSIDE_WORKTREE, readGlobalCounts, readProjectCounts } from "../counts"
+import {
+  emptyGlobalCounts,
+  emptyProjectCounts,
+  OUTSIDE_WORKTREE,
+  readGlobalCounts,
+  readProjectCounts,
+} from "../counts"
 import { ClockContext, createClockHub, useNow } from "../stats/clock"
 import { formatDuration } from "../stats/format"
+import { readShellStats } from "../stats/read"
+import type { ShellActivity } from "../stats/shells"
+import { shellsByProject } from "../stats/shells"
 import { durationLabels, StatsStrip } from "../stats/StatsStrip"
 import type { SubagentActivity } from "../subagents"
 import { normalizePath } from "../worktrees"
@@ -27,12 +36,16 @@ const muted = "opacity:0.65"
 const headerButton =
   "display:flex;align-items:center;gap:0.5em;min-width:0;width:100%;padding:0.15em 0.35em;border:0;border-radius:4px;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer"
 
-/** A project with its counts, and the name and path the agents tab shows for it. */
+/** How many shell rows a project lists before folding the rest into a count. */
+const SHELL_ROWS = 5
+
+/** A project with its counts, running shells, and the name and path the agents tab shows for it. */
 interface ProjectRow {
   id: string
   name: string
   path?: string
   counts: ProjectCounts
+  shells: readonly ShellActivity[]
   current: boolean
 }
 
@@ -83,10 +96,30 @@ export function AgentsView(props: { session: MountedSession }): JSX.Element {
 
   const projectOf = (projectID: string): CountsProject | undefined => data().project?.get?.(projectID)
 
+  // Shells come from the same synced stores as the counts; a job store that is missing or throws leaves them out.
+  const shells = createMemo((): readonly ShellActivity[] => {
+    if (!visible()) return []
+    try {
+      return readShellStats(data())
+    } catch {
+      return []
+    }
+  })
+  const shellsOf = createMemo(() => shellsByProject(shells()))
+
   const rows = createMemo(() => {
+    const byProject = global().byProject
+    const shellsByID = shellsOf()
+    // A project is listed when it has agents or shells, so a project running only shell commands still shows.
+    const ids = new Set<string>([...byProject.keys(), ...shellsByID.keys()])
     const list: ProjectRow[] = []
-    for (const [id, counts] of global().byProject) {
-      if (counts.total === 0) continue
+    for (const id of ids) {
+      const counts = byProject.get(id) ?? emptyProjectCounts()
+      const projectShells = shellsByID.get(id) ?? []
+      if (counts.total === 0 && projectShells.length === 0) continue
+      // Shells of an unknown project never make a row of their own: they join the unknown-project row when agents
+      // already show one, and otherwise stay in the strip's summary only.
+      if (id === "" && counts.total === 0) continue
       const project = projectOf(id)
       const current = id === currentProjectID()
       // The current project's spelling comes from the app, which also carries worktrees found on disk.
@@ -95,11 +128,14 @@ export function AgentsView(props: { session: MountedSession }): JSX.Element {
         (current ? props.session.project?.name : undefined) ??
         project?.name ??
         (path === undefined ? id : entryName(path))
-      list.push({ id, name, path, counts, current })
+      list.push({ id, name, path, counts, shells: projectShells, current })
     }
     list.sort((left, right) => {
       if (left.current !== right.current) return left.current ? -1 : 1
-      if (left.counts.total !== right.counts.total) return right.counts.total - left.counts.total
+      // The heaviest project first, counting both running agents and running shells.
+      const leftRunning = left.counts.total + left.shells.length
+      const rightRunning = right.counts.total + right.shells.length
+      if (leftRunning !== rightRunning) return rightRunning - leftRunning
       if (left.name !== right.name) return left.name < right.name ? -1 : 1
       return left.id < right.id ? -1 : left.id > right.id ? 1 : 0
     })
@@ -115,8 +151,10 @@ export function AgentsView(props: { session: MountedSession }): JSX.Element {
 
   const [collapsedProjects, setCollapsedProjects] = createStore<Record<string, boolean>>({})
   const [collapsedWorktrees, setCollapsedWorktrees] = createStore<Record<string, boolean>>({})
+  const [collapsedShells, setCollapsedShells] = createStore<Record<string, boolean>>({})
   const toggleProject = (projectID: string): void => setCollapsedProjects(projectID, (value) => !value)
   const toggleWorktree = (key: string): void => setCollapsedWorktrees(key, (value) => !value)
+  const toggleShells = (projectID: string): void => setCollapsedShells(projectID, (value) => !value)
 
   // A subagent's child session may not be in the store yet, so its activity has no directory and falls outside every
   // worktree. Ask the Data API for each such session once; a failure forgets it, so the next data event retries, and
@@ -227,6 +265,8 @@ export function AgentsView(props: { session: MountedSession }): JSX.Element {
                     row={row()}
                     collapsed={collapsedProjects[id] === true}
                     onToggle={() => toggleProject(id)}
+                    shellsCollapsed={collapsedShells[id] === true}
+                    onToggleShells={() => toggleShells(id)}
                     worktreeCollapsed={(key) => collapsedWorktrees[key] === true}
                     onToggleWorktree={toggleWorktree}
                   />
@@ -242,18 +282,22 @@ export function AgentsView(props: { session: MountedSession }): JSX.Element {
 }
 
 /**
- * One project: a folding header with its name, path, branch and count, then its agents. A project whose agents all
- * run in one worktree shows that worktree's branch in the header and its agents directly below; any other project
- * folds each worktree and the outside agents on their own.
+ * One project: a folding header with its name, path, branch and count, then its agents and, in their own folding
+ * block, the shell commands running in it. A project whose agents all run in one worktree shows that worktree's
+ * branch in the header and its agents directly below; any other project folds each worktree and the outside agents
+ * on their own. The header badge counts agents only; the shells block carries the shell count.
  */
 function ProjectSection(props: {
   session: MountedSession
   row: ProjectRow
   collapsed: boolean
   onToggle: () => void
+  shellsCollapsed: boolean
+  onToggleShells: () => void
   worktreeCollapsed: (key: string) => boolean
   onToggleWorktree: (key: string) => void
 }): JSX.Element {
+  const ctx = usePlugin()
   const root = () => props.row.path ?? ""
   // Outside agents are keyed by the project's root, so two projects fold independently.
   const outsideKey = () => `${normalizePath(root())}\n${OUTSIDE_WORKTREE}`
@@ -339,8 +383,55 @@ function ProjectSection(props: {
         >
           {(single) => <ActivityList session={props.session} root={root()} activities={single().activities} />}
         </Show>
+        <Show when={props.row.shells.length > 0}>
+          <section style="display:flex;flex-direction:column;gap:0.2em">
+            <button type="button" onClick={props.onToggleShells} style={`${headerButton};font-weight:600`}>
+              <span aria-hidden="true" style={`${muted};font-size:0.85em`}>
+                {props.shellsCollapsed ? "▸" : "▾"}
+              </span>
+              <span aria-hidden="true" style={muted}>
+                ▣
+              </span>
+              <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{ctx.t("shells.label")}</span>
+              <span style={`${muted};margin-left:auto;flex:none`}>[● {props.row.shells.length}]</span>
+            </button>
+            <Show when={!props.shellsCollapsed}>
+              <ShellList shells={props.row.shells} />
+            </Show>
+          </section>
+        </Show>
       </Show>
     </section>
+  )
+}
+
+/**
+ * A project's running shells: one row each with its elapsed time, the command and directory in the title, and the
+ * rest folded into a count after a few rows.
+ */
+function ShellList(props: { shells: readonly ShellActivity[] }): JSX.Element {
+  const ctx = usePlugin()
+  // The view's clock ticks only while the panel is visible and something runs, so a hidden panel holds no timer.
+  const now = useNow(() => props.shells.length)
+  return (
+    <div style="display:flex;flex-direction:column;gap:0.1em;padding-left:0.75em">
+      <For each={props.shells.slice(0, SHELL_ROWS)}>
+        {(shell) => (
+          <div class="ow-work-row" title={[shell.command, shell.directory].filter(Boolean).join("\n")}>
+            <span aria-hidden="true" style={muted}>
+              ▣
+            </span>
+            <span class="ow-work-command">{ctx.t("shells.row")}</span>
+            <Show when={shell.started}>
+              {(started) => <span class="ow-elapsed">{formatDuration(now() - started(), durationLabels(ctx))}</span>}
+            </Show>
+          </div>
+        )}
+      </For>
+      <Show when={props.shells.length > SHELL_ROWS}>
+        <span class="ow-stats-muted">+{props.shells.length - SHELL_ROWS}</span>
+      </Show>
+    </div>
   )
 }
 
