@@ -29,6 +29,7 @@ export const ru: Record<MessageKey, string> = {
   "stats.cost": "стоимость",
   "stats.longest": "дольше всех",
   "shells.label": "оболочки",
+  "shells.row": "Оболочка",
   "shells.loading": "Загрузка оболочек…",
   "shells.error": "Не удалось прочитать оболочки",
   "tokens.input": "вход",

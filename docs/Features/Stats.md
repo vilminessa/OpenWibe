@@ -54,7 +54,7 @@ aliases:
   ▾ C:/projs/OpenWibe                 ● 2 ▣ 1
     explore  Search the codebase…          · 45s
     build    Compiling…                · 2m 10s
-    ▣ npm run dev                      · 12m 04s
+    ▣ Оболочка                          · 12m 04s   ← команда в tooltip
 ```
 
 ## Фазы

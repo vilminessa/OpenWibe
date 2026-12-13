@@ -27,6 +27,7 @@ export const en = {
   "stats.cost": "cost",
   "stats.longest": "longest",
   "shells.label": "shells",
+  "shells.row": "Shell",
   "shells.loading": "Loading shells…",
   "shells.error": "Could not read the shells",
   "tokens.input": "input",

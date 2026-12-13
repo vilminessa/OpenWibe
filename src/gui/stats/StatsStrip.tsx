@@ -107,11 +107,11 @@ export function StatsStrip(props: { session: MountedSession; agents: number }): 
         <div style="display:flex;flex-direction:column;gap:0.1em;min-width:0;flex-basis:100%">
           <For each={shells().slice(0, SHELL_ROWS)}>
             {(shell) => (
-              <div class="ow-work-row" title={shell.directory}>
+              <div class="ow-work-row" title={[shell.command, shell.directory].filter(Boolean).join("\n")}>
                 <span aria-hidden="true" style="opacity:0.6">
                   ▣
                 </span>
-                <span class="ow-work-command">{shell.command ?? shell.jobID}</span>
+                <span class="ow-work-command">{ctx.t("shells.row")}</span>
                 <Show when={shell.started}>
                   {(started) => <span class="ow-elapsed">{formatDuration(now() - started(), durationLabels(ctx))}</span>}
                 </Show>
