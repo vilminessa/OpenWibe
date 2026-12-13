@@ -19,6 +19,7 @@ import { matchStageActivities } from "./match"
 import type { RoadmapFile, RoadmapStage, StageStatus } from "./model"
 import { emptyRoadmap, parseRoadmap } from "./model"
 import { groupByPhase, progressOf, sortStages } from "./progress"
+import { RoadmapGraph } from "./RoadmapGraph"
 import { canWriteRoadmapFile, isMissingFileError, readRoadmap, writeRoadmap } from "./session"
 import { roadmapEvent } from "./source"
 import type { StageFilter } from "./ui"
@@ -73,6 +74,10 @@ export function RoadmapView(props: { session: MountedSession }): JSX.Element {
   const [refresh, setRefresh] = createSignal(0)
   const [filter, setFilter] = createSignal<StageFilter>("all")
   const [busy, setBusy] = createSignal(false)
+  // The view switch is a preference of this screen only, not of the shared widget state: it resets with the tab.
+  const [view, setView] = createSignal<"graph" | "list">("graph")
+  // One selection for the graph and the list: a node opens the stage's row, a row marks its node.
+  const [selectedStage, setSelectedStage] = createSignal<string>()
 
   const refreshNow = (): void => {
     setRefresh((value) => value + 1)
@@ -164,6 +169,14 @@ export function RoadmapView(props: { session: MountedSession }): JSX.Element {
 
   const [expanded, setExpanded] = createStore<Record<string, boolean>>({})
   const toggle = (key: string): void => setExpanded(key, (value) => !value)
+  const toggleStage = (stage: RoadmapStage): void => {
+    setSelectedStage(stage.id)
+    toggle(`stage:${stage.id}`)
+  }
+  const selectStage = (id: string): void => {
+    setSelectedStage(id)
+    setExpanded(`stage:${id}`, true)
+  }
   const stageOpen = (id: string): boolean => expanded[`stage:${id}`] === true
   const closedKey = (phase: string | undefined): string => `${phase ?? ""}\nclosed`
 
@@ -278,6 +291,34 @@ export function RoadmapView(props: { session: MountedSession }): JSX.Element {
         </div>
       </header>
 
+      <div class="ow-roadmap-view-switch">
+        <button
+          type="button"
+          data-active={view() === "graph" ? "true" : "false"}
+          aria-pressed={view() === "graph"}
+          onClick={() => setView("graph")}
+        >
+          {t("roadmap.view.graph")}
+        </button>
+        <button
+          type="button"
+          data-active={view() === "list" ? "true" : "false"}
+          aria-pressed={view() === "list"}
+          onClick={() => setView("list")}
+        >
+          {t("roadmap.view.list")}
+        </button>
+      </div>
+
+      <Show when={view() === "graph"}>
+        <RoadmapGraph
+          stages={stages()}
+          matches={matches()}
+          selected={selectedStage()}
+          onSelect={selectStage}
+        />
+      </Show>
+
       <div class="ow-roadmap-filters">
         <For each={STAGE_FILTERS}>
           {(candidate) => (
@@ -350,8 +391,9 @@ export function RoadmapView(props: { session: MountedSession }): JSX.Element {
                       stage={stage}
                       match={matches().get(stage.id)}
                       open={stageOpen(stage.id)}
+                      selected={selectedStage() === stage.id}
                       editable={canEdit()}
-                      onToggle={() => toggle(`stage:${stage.id}`)}
+                      onToggle={() => toggleStage(stage)}
                       onOpenSession={openSession}
                       onAccept={() => accept(stage)}
                       onReopen={() => reopen(stage)}
@@ -373,8 +415,9 @@ export function RoadmapView(props: { session: MountedSession }): JSX.Element {
                           stage={stage}
                           match={matches().get(stage.id)}
                           open={stageOpen(stage.id)}
+                          selected={selectedStage() === stage.id}
                           editable={canEdit()}
-                          onToggle={() => toggle(`stage:${stage.id}`)}
+                          onToggle={() => toggleStage(stage)}
                           onOpenSession={openSession}
                           onAccept={() => accept(stage)}
                           onReopen={() => reopen(stage)}
@@ -399,6 +442,7 @@ function StageRow(props: {
   stage: RoadmapStage
   match: StageActivityMatch | undefined
   open: boolean
+  selected: boolean
   editable: boolean
   onToggle: () => void
   onOpenSession: (id: string) => void
@@ -421,6 +465,7 @@ function StageRow(props: {
       class="ow-roadmap-stage"
       data-status={props.stage.status}
       data-running={running() > 0 ? "true" : undefined}
+      data-selected={props.selected ? "true" : undefined}
     >
       <button type="button" class="ow-roadmap-stage-head" title={props.stage.title} onClick={props.onToggle}>
         <span class="ow-roadmap-stage-icon" aria-hidden="true">

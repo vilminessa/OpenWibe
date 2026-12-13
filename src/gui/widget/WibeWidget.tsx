@@ -549,6 +549,7 @@ export function WibeWidget(props: {
                     settings={props.settings}
                     widget={props.widget}
                     hostLocale={ctx.locale.locale()}
+                    session={session()}
                   />
                 </Match>
                 <Match when={session()} keyed>

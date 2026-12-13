@@ -87,4 +87,38 @@ export const SETTINGS_STYLE = `
 .ow-settings-action:hover {
   background: rgba(127, 127, 127, 0.16);
 }
+
+.ow-settings-action:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.ow-settings-action:disabled:hover {
+  background: transparent;
+}
+
+.ow-settings-agent {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.ow-settings-agent-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+
+.ow-settings-agent-status::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: rgba(127, 127, 127, 0.55);
+}
+
+.ow-settings-agent-status[data-installed="true"]::before {
+  background: #4caf7d;
+}
 `

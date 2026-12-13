@@ -65,6 +65,140 @@ export const ROADMAP_STYLE = `
   margin-left: auto;
 }
 
+.ow-roadmap-view-switch {
+  display: inline-flex;
+  gap: 2px;
+  align-self: flex-start;
+  margin: 0 0.75em 0.35em;
+  padding: 2px;
+  border-radius: 999px;
+  background: rgba(127, 127, 127, 0.14);
+}
+
+.ow-roadmap-view-switch button {
+  border: 0;
+  border-radius: 999px;
+  padding: 1px 9px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 0.82em;
+  opacity: 0.7;
+  cursor: pointer;
+}
+
+.ow-roadmap-view-switch button[data-active="true"] {
+  background: rgba(127, 127, 127, 0.28);
+  opacity: 1;
+}
+
+/* The graph scrolls both ways: a wide plan keeps its columns, a tall one is capped. */
+.ow-roadmap-graph-scroll {
+  flex: 0 1 auto;
+  min-height: 0;
+  max-height: 280px;
+  max-width: 100%;
+  margin: 0 0.75em 0.5em;
+  padding: 0.25em;
+  overflow: auto;
+  border: 1px solid rgba(127, 127, 127, 0.2);
+  border-radius: 8px;
+  background: rgba(127, 127, 127, 0.04);
+}
+
+.ow-roadmap-graph {
+  display: block;
+}
+
+/* Edges take the text color, so they read on both themes; a sequence edge is fainter and dashed. */
+.ow-roadmap-edge {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.2;
+  opacity: 0.45;
+}
+
+.ow-roadmap-edge[data-kind="sequence"] {
+  stroke-dasharray: 3 3;
+  opacity: 0.25;
+}
+
+.ow-roadmap-arrow {
+  fill: currentColor;
+  opacity: 0.55;
+}
+
+.ow-roadmap-arrow[data-kind="sequence"] {
+  opacity: 0.3;
+}
+
+.ow-roadmap-node {
+  cursor: pointer;
+}
+
+.ow-roadmap-node-box {
+  fill: rgba(127, 127, 127, 0.06);
+  stroke: rgba(127, 127, 127, 0.35);
+  stroke-width: 1;
+}
+
+.ow-roadmap-node:hover .ow-roadmap-node-box {
+  fill: rgba(127, 127, 127, 0.14);
+}
+
+.ow-roadmap-node[data-running="true"] .ow-roadmap-node-box {
+  stroke: rgba(46, 158, 91, 0.6);
+}
+
+.ow-roadmap-node:focus-visible .ow-roadmap-node-box,
+.ow-roadmap-node[data-selected="true"] .ow-roadmap-node-box {
+  stroke: #4a90d9;
+  stroke-width: 2;
+}
+
+.ow-roadmap-node-title {
+  fill: currentColor;
+  font-family: inherit;
+  font-size: 11px;
+  pointer-events: none;
+}
+
+.ow-roadmap-node-badge {
+  fill: #2e9e5b;
+  font-size: 10px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+.ow-roadmap-node-dot {
+  fill: rgba(127, 127, 127, 0.6);
+}
+
+.ow-roadmap-node[data-status="in_progress"] .ow-roadmap-node-dot {
+  fill: #4a90d9;
+}
+
+.ow-roadmap-node[data-status="review"] .ow-roadmap-node-dot {
+  fill: #c98a00;
+}
+
+.ow-roadmap-node[data-status="blocked"] .ow-roadmap-node-dot {
+  fill: #d05050;
+}
+
+.ow-roadmap-node[data-status="done"] .ow-roadmap-node-dot {
+  fill: #2e9e5b;
+}
+
+.ow-roadmap-node[data-status="cancelled"] {
+  opacity: 0.55;
+}
+
+.ow-roadmap-node[data-status="cancelled"] .ow-roadmap-node-title {
+  text-decoration: line-through;
+}
+
 .ow-roadmap-filters {
   display: flex;
   flex-wrap: wrap;
@@ -206,6 +340,12 @@ export const ROADMAP_STYLE = `
 .ow-roadmap-stage[data-running="true"] {
   border-color: rgba(46, 158, 91, 0.5);
   background: rgba(46, 158, 91, 0.08);
+}
+
+/* The stage picked in the graph: the same blue as a selected node. */
+.ow-roadmap-stage[data-selected="true"] {
+  border-color: rgba(74, 144, 217, 0.55);
+  background: rgba(74, 144, 217, 0.07);
 }
 
 .ow-roadmap-stage-head {

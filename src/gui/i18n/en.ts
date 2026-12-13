@@ -59,6 +59,8 @@ export const en = {
   "roadmap.showClosed": "Show finished",
   "roadmap.hideClosed": "Hide finished",
   "roadmap.noStages": "No stages here",
+  "roadmap.view.graph": "Graph",
+  "roadmap.view.list": "List",
   "stats.tokens": "tokens",
   "stats.cost": "cost",
   "stats.longest": "longest",
@@ -93,6 +95,15 @@ export const en = {
   "settings.reset": "Reset widget layout",
   "settings.resetHint": "Returns the card to the dock with its default size.",
   "settings.hostLocale": "App language: {{locale}}",
+  "settings.agent": "Vilminessa agent",
+  "settings.agentHint": "Installs the orchestrator agent as .opencode/agents/vilminessa.md in this project.",
+  "settings.agentInstall": "Install agent",
+  "settings.agentReinstall": "Reinstall",
+  "settings.agentInstalled": "Installed",
+  "settings.agentMissing": "Not installed",
+  "settings.agentNoSession": "Open a session to install the agent",
+  "settings.agentError": "Could not install the agent",
+  "settings.agentDone": "Vilminessa installed",
 } as const
 
 /** Every key the English catalog defines; other locales provide the same set. */
