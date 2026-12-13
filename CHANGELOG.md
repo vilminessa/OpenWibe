@@ -27,6 +27,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The side panel remains available as an alternative entry point next to the widget.
 - The GUI targets the host's Solid 1.x runtime (`createStore` from `solid-js/store`, single-argument effects, `Index` for index-keyed rows).
 - Tab titles are no longer repeated inside the tab content, and the git diff detail can be closed with its button or by clicking the selected file again.
+- Performance and adaptivity pass from the audit: hidden views stop aggregating, one shared one-second clock per Agents view, O(S) session totals, a rAF-throttled widget resize observer, and layout fixes for the 280px widget (wrapping header, ellipsized rows and branches, capped tree gutter, clamped height).
 
 ## [0.1.0] - 2026-12-13
 

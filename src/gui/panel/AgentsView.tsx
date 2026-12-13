@@ -5,8 +5,8 @@ import { createEffect, createMemo, For, Show } from "solid-js"
 import { createStore } from "solid-js/store"
 import { SubagentBadge } from "../components/SubagentBadge"
 import type { CountsProject, ProjectCounts } from "../counts"
-import { OUTSIDE_WORKTREE, readGlobalCounts, readProjectCounts } from "../counts"
-import { createClock, tickPeriod } from "../stats/clock"
+import { emptyGlobalCounts, OUTSIDE_WORKTREE, readGlobalCounts, readProjectCounts } from "../counts"
+import { ClockContext, createClockHub, useNow } from "../stats/clock"
 import { formatDuration } from "../stats/format"
 import { durationLabels, StatsStrip } from "../stats/StatsStrip"
 import type { SubagentActivity } from "../subagents"
@@ -68,8 +68,13 @@ function openActivity(ctx: Context, session: MountedSession, activity: SubagentA
 export function AgentsView(props: { session: MountedSession }): JSX.Element {
   const ctx = usePlugin()
   const panel = useOptionalPanel()
+  // Outside a panel, such as in the floating widget, the view is shown whenever it renders. A hidden panel
+  // aggregates nothing: the counts are read only while visible, and the memos recompute them when it shows again.
+  const visible = () => panel?.visible() ?? true
+  // One clock for the whole view: every elapsed readout under it ticks from this single timer.
+  const clock = createClockHub(visible)
   const data = () => props.session.server.data
-  const global = createMemo(() => readGlobalCounts(data()))
+  const global = createMemo(() => (visible() ? readGlobalCounts(data()) : emptyGlobalCounts()))
   const total = createMemo(() => global().total)
   const activities = createMemo(() =>
     [...global().byProject.values()].flatMap((counts) => [...counts.byWorktree.values()].flat()),
@@ -190,7 +195,7 @@ export function AgentsView(props: { session: MountedSession }): JSX.Element {
     },
   )
 
-  return (
+  const content = (
     <div style="display:flex;flex-direction:column;gap:0.75em;padding:0.75em;font-size:0.9em">
       <header style="display:flex;align-items:baseline;gap:0.45em;flex-wrap:wrap">
         <span aria-hidden="true" style="font-size:1.1em">
@@ -233,6 +238,7 @@ export function AgentsView(props: { session: MountedSession }): JSX.Element {
       </ul>
     </div>
   )
+  return <ClockContext.Provider value={clock}>{content}</ClockContext.Provider>
 }
 
 /**
@@ -295,10 +301,10 @@ function ProjectSection(props: {
         </Show>
         <Show when={branch(groups().single?.directory)}>
           {(name) => (
-            <span style={`${muted};font-size:0.85em;font-weight:400;white-space:nowrap`}>⎇ {name()}</span>
+            <span style={`${muted};font-size:0.85em;font-weight:400;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap`}>⎇ {name()}</span>
           )}
         </Show>
-        <span style="margin-left:auto">
+        <span style="margin-left:auto;flex:none">
           <SubagentBadge count={props.row.counts.total} compact />
         </span>
       </button>
@@ -365,9 +371,9 @@ function AgentGroup(props: {
         </span>
         <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{title()}</span>
         <Show when={branch()}>
-          {(name) => <span style={`${muted};font-size:0.85em;font-weight:400;white-space:nowrap`}>⎇ {name()}</span>}
+          {(name) => <span style={`${muted};font-size:0.85em;font-weight:400;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap`}>⎇ {name()}</span>}
         </Show>
-        <span style="margin-left:auto">
+        <span style="margin-left:auto;flex:none">
           <SubagentBadge count={props.activities.length} compact />
         </span>
       </button>
@@ -384,10 +390,8 @@ function ActivityList(props: {
   activities: readonly SubagentActivity[]
 }): JSX.Element {
   const ctx = usePlugin()
-  const panel = useOptionalPanel()
-  // One clock per list, ticking only while the panel is visible and agents run, so a hidden panel holds no timer.
-  const running = createMemo(() => props.activities.length)
-  const now = createClock(() => tickPeriod(panel?.visible() ?? true, running()))
+  // The view's clock ticks only while the panel is visible and agents run, so a hidden panel holds no timer.
+  const now = useNow(() => props.activities.length)
   // The activities are rebuilt with every count and re-sorted on every read. Key the render by job id and read
   // the activity inside the child, so a status change updates the existing buttons instead of recreating them.
   const sorted = createMemo(() => sortActivities(props.activities))
@@ -404,11 +408,13 @@ function ActivityList(props: {
                   type="button"
                   onClick={() => openActivity(ctx, props.session, activity())}
                   title={activity().description ?? activity().agent ?? activity().sessionID}
-                  style="display:flex;align-items:baseline;gap:0.4em;width:100%;padding:0.15em 0.35em;border:0;border-radius:4px;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer"
+                  style="display:flex;align-items:baseline;gap:0.4em;min-width:0;width:100%;padding:0.15em 0.35em;border:0;border-radius:4px;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer"
                 >
-                  <span style="font-weight:600;white-space:nowrap">{activity().agent ?? activity().jobID}</span>
+                  <span style="flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600">
+                    {activity().agent ?? activity().jobID}
+                  </span>
                   <Show when={activity().description}>
-                    <span style={`${muted};overflow:hidden;text-overflow:ellipsis;white-space:nowrap`}>
+                    <span style={`${muted};flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap`}>
                       {activity().description}
                     </span>
                   </Show>
@@ -421,7 +427,7 @@ function ActivityList(props: {
                     {(label) => (
                       <span
                         title={activity().directory}
-                        style={`${muted};font-size:0.85em;white-space:nowrap;flex-shrink:0`}
+                        style={`${muted};font-size:0.85em;flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap`}
                       >
                         · {label()}
                       </span>

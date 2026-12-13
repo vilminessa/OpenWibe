@@ -170,6 +170,7 @@ export const GRAPH_STYLE = `
 
 .ow-graph-hash {
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
 }
 
 .ow-graph-state {

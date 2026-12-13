@@ -29,10 +29,11 @@ describe("sessionTotals", () => {
     expect(totalTokens(totals.get("grandchild")!.tokens)).toBe(2)
   })
 
-  test("lists each subtree's sessions once", () => {
+  test("counts each subtree's sessions once", () => {
     const totals = sessionTotals(tree)
-    expect(totals.get("root")!.members).toEqual(["root", "child", "grandchild", "sibling"])
-    expect(totals.get("child")!.members).toEqual(["child", "grandchild"])
+    expect(totals.get("root")!.sessions).toBe(4)
+    expect(totals.get("child")!.sessions).toBe(2)
+    expect(totals.get("grandchild")!.sessions).toBe(1)
   })
 
   test("counts a session in its root's total exactly once", () => {
@@ -44,7 +45,7 @@ describe("sessionTotals", () => {
   })
 
   test("treats a session whose parent is missing as a root", () => {
-    expect(sessionTotals(tree).get("orphan")!.members).toEqual(["orphan"])
+    expect(sessionTotals(tree).get("orphan")!.sessions).toBe(1)
   })
 
   test("keeps a session without usage at zeros", () => {
@@ -52,7 +53,7 @@ describe("sessionTotals", () => {
     expect(totals.get("bare")).toEqual({
       tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
       cost: 0,
-      members: ["bare"],
+      sessions: 1,
     })
   })
 

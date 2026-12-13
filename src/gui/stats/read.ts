@@ -32,7 +32,7 @@ export function readTokenStats(data: StatsData): { tokens: TokenLike; cost: numb
     if (entry === undefined) continue
     tokens = addTokens(tokens, entry.tokens)
     cost += entry.cost
-    count += entry.members.length
+    count += entry.sessions
   }
   return { tokens, cost, sessions: count }
 }

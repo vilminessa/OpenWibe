@@ -3,12 +3,12 @@ import { usePlugin } from "@opencode/plugin/gui"
 import type { JSX } from "solid-js"
 import { createMemo, For, Show } from "solid-js"
 import { useOptionalPanel } from "../panel/use-panel"
-import { createClock, tickPeriod } from "./clock"
+import { useNow } from "./clock"
 import type { DurationLabels } from "./format"
 import { formatDuration, formatTokens, formatUSD } from "./format"
 import { readShellStats, readTokenStats } from "./read"
 import type { ShellActivity } from "./shells"
-import { totalTokens } from "./tokens"
+import { EMPTY_TOKENS, totalTokens } from "./tokens"
 
 /** How many running commands the strip lists before folding the rest into a count. */
 const SHELL_ROWS = 5
@@ -37,9 +37,14 @@ export function StatsStrip(props: { session: MountedSession; agents: number }): 
   const data = () => props.session.server.data
   const locale = () => ctx.locale.locale()
 
-  const tokenStats = createMemo(() => readTokenStats(data()))
+  // A hidden panel aggregates nothing: the strip reads the server's stores only while visible, and the memos
+  // recompute them when it shows again.
+  const tokenStats = createMemo(() =>
+    visible() ? readTokenStats(data()) : { tokens: EMPTY_TOKENS, cost: 0, sessions: 0 },
+  )
   // The job store of an older server may be missing or throw; the strip then keeps its token half and says why.
   const shellState = createMemo((): { shells: ShellActivity[]; error: boolean } => {
+    if (!visible()) return { shells: [], error: false }
     try {
       return { shells: readShellStats(data()), error: false }
     } catch {
@@ -49,7 +54,8 @@ export function StatsStrip(props: { session: MountedSession; agents: number }): 
   const shells = createMemo(() => shellState().shells)
   const running = createMemo(() => shells().length)
   const hasJobs = () => typeof data().job?.list === "function"
-  const now = createClock(() => tickPeriod(visible(), running()))
+  // Under the agents view the strip shares its clock; elsewhere it keeps one of its own, ticking while shells run.
+  const now = useNow(running, visible)
 
   // The aggregates hold start times only; the elapsed text is built where it renders, from the ticking clock.
   const longest = createMemo(() => {

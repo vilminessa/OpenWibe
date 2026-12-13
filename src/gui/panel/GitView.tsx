@@ -224,7 +224,15 @@ export function GitView(props: { session: MountedSession }): JSX.Element {
     <div style="display:flex;flex-direction:column;height:100%;min-height:0;font-size:0.9em">
       <header style="display:flex;flex-direction:column;gap:0.4em;padding:0.75em 0.75em 0.35em">
         <div style="display:flex;align-items:center;gap:0.5em">
-          <Show when={branch()}>{(name) => <span style={`${muted};font-size:0.85em`}>⎇ {name()}</span>}</Show>
+          <Show when={branch()}>
+            {(name) => (
+              <span
+                style={`${muted};font-size:0.85em;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap`}
+              >
+                ⎇ {name()}
+              </span>
+            )}
+          </Show>
           <Show when={source.loading() || statuses.loading}>
             <span style={muted}>{ctx.t("panel.loading")}</span>
           </Show>

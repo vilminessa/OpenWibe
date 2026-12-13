@@ -61,6 +61,23 @@ export const TREE_STYLE = `
   align-self: stretch;
 }
 
+/* A deep tree would let the gutter swallow the name: past a dozen ancestor cells the far guides fold into one
+   marked cell, so the row's elbow and its nearest guides stay visible. */
+.ow-tree-gutter > .ow-tree-cell:nth-last-child(n + 13) {
+  display: none;
+}
+
+.ow-tree-gutter:has(> .ow-tree-cell:nth-last-child(13))::before {
+  content: "…";
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  align-self: stretch;
+  width: 15px;
+  opacity: 0.55;
+}
+
 .ow-tree-cell {
   position: relative;
   flex: none;
@@ -355,6 +372,7 @@ export const TREE_STYLE = `
   background: rgba(127, 127, 127, 0.06);
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 0.8em;
+  font-variant-numeric: tabular-nums;
   line-height: 1.45;
   overflow: auto;
 }

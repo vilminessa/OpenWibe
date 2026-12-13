@@ -108,6 +108,7 @@ export const STYLE = `
 
 .ow-widget-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   padding: 8px 6px 8px 12px;
@@ -122,14 +123,21 @@ export const STYLE = `
 }
 
 .ow-widget-title {
-  flex: none;
-  font-weight: 600;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
+  font-weight: 600;
 }
 
+/* The tabs give way first on a narrow card: they shrink and ellipsize while the window buttons stay whole. */
 .ow-widget-tabs {
   display: inline-flex;
+  flex: 1 1 auto;
   gap: 2px;
+  min-width: 0;
+  overflow: hidden;
   padding: 2px;
   border-radius: 999px;
   background: rgba(127, 127, 127, 0.14);
@@ -139,6 +147,9 @@ export const STYLE = `
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
   border: 0;
   border-radius: 999px;
   padding: 2px 9px;
@@ -150,13 +161,35 @@ export const STYLE = `
   cursor: pointer;
 }
 
+.ow-widget-tab-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The count is what a shrunk tab must keep: the label ellipsizes around it. */
+.ow-widget-tab .ow-subagent-badge {
+  flex: none;
+}
+
 .ow-widget-tab[data-active="true"] {
   background: rgba(127, 127, 127, 0.28);
   opacity: 1;
 }
 
 .ow-widget-spacer {
-  flex: 1;
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+/* The header's window buttons never shrink: they wrap whole instead of being clipped. */
+.ow-widget-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  margin-left: auto;
 }
 
 .ow-widget-body {

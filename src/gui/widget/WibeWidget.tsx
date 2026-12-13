@@ -144,7 +144,9 @@ export function WibeWidget(props: { widget: Persisted<WidgetState, WidgetState> 
     // Collapsed shows only the header: the saved height belongs to the open card and comes back when it expands.
     if (collapsed()) return parts.join(";")
     const tall = height()
-    if (tall > 0) parts.push(`height:${tall}px`, "max-height:none")
+    // A saved height lifts the CSS 60vh cap so the card can grow, but never past the window: a shrunken window
+    // must not leave the card's bottom off-screen.
+    if (tall > 0) parts.push(`height:${tall}px`, `max-height:calc(100vh - ${MARGIN * 2}px)`)
     return parts.join(";")
   }
 
@@ -366,11 +368,22 @@ export function WibeWidget(props: { widget: Persisted<WidgetState, WidgetState> 
     event.stopPropagation()
   }
 
+  // Growing content (a tab switch, an expanded view) can push the card out of the window. A resize burst is folded
+  // into one measure per frame, and a closed or collapsed card is skipped: it is not on screen or shows only its
+  // header, so there is nothing to clamp.
+  const scheduleKeepOnScreen = () => {
+    if (!open() || collapsed()) return
+    if (frame !== undefined) return
+    frame = requestAnimationFrame(() => {
+      frame = undefined
+      keepOnScreen()
+    })
+  }
+
   const attach = (node: HTMLDivElement) => {
     setElement(node)
     observer?.disconnect()
-    // Growing content (a tab switch, an expanded view) can push the card out of the window.
-    observer = new ResizeObserver(() => keepOnScreen())
+    observer = new ResizeObserver(scheduleKeepOnScreen)
     observer.observe(node)
     if (frame !== undefined) cancelAnimationFrame(frame)
     // The card is measured after its first paint, so a stored position is clamped with its real size.
@@ -465,7 +478,7 @@ export function WibeWidget(props: { widget: Persisted<WidgetState, WidgetState> 
                 data-active={tab() === "agents" ? "true" : "false"}
                 onClick={() => showTab("agents")}
               >
-                {ctx.t("panel.agents")}
+                <span class="ow-widget-tab-label">{ctx.t("panel.agents")}</span>
                 <SubagentBadge count={total()} compact />
               </button>
               <button
@@ -474,7 +487,7 @@ export function WibeWidget(props: { widget: Persisted<WidgetState, WidgetState> 
                 data-active={tab() === "git" ? "true" : "false"}
                 onClick={() => showTab("git")}
               >
-                {ctx.t("panel.git")}
+                <span class="ow-widget-tab-label">{ctx.t("panel.git")}</span>
               </button>
               <button
                 type="button"
@@ -482,24 +495,26 @@ export function WibeWidget(props: { widget: Persisted<WidgetState, WidgetState> 
                 data-active={tab() === "graph" ? "true" : "false"}
                 onClick={() => showTab("graph")}
               >
-                {ctx.t("panel.graph")}
+                <span class="ow-widget-tab-label">{ctx.t("panel.graph")}</span>
               </button>
             </div>
             <span class="ow-widget-spacer" />
-            <ctx.ui.IconButton
-              icon={collapsed() ? "expand" : "collapse"}
-              label={ctx.t(collapsed() ? "widget.expand" : "widget.collapse")}
-              size="small"
-              variant="ghost"
-              onClick={toggleCollapsed}
-            />
-            <ctx.ui.IconButton
-              icon="close"
-              label={ctx.t("widget.close")}
-              size="small"
-              variant="ghost"
-              onClick={close}
-            />
+            <span class="ow-widget-actions">
+              <ctx.ui.IconButton
+                icon={collapsed() ? "expand" : "collapse"}
+                label={ctx.t(collapsed() ? "widget.expand" : "widget.collapse")}
+                size="small"
+                variant="ghost"
+                onClick={toggleCollapsed}
+              />
+              <ctx.ui.IconButton
+                icon="close"
+                label={ctx.t("widget.close")}
+                size="small"
+                variant="ghost"
+                onClick={close}
+              />
+            </span>
           </header>
           <Show when={!collapsed()}>
             <div class="ow-widget-body">

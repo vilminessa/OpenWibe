@@ -3,7 +3,7 @@ import { Slot, Style, TitlebarItem, usePlugin } from "@opencode/plugin/gui"
 import type { JSX } from "solid-js"
 import { Show } from "solid-js"
 import { SubagentBadge } from "./components/SubagentBadge"
-import { projectCounts, readProjectCounts } from "./counts"
+import { emptyProjectCounts, projectCounts, readProjectCounts } from "./counts"
 import type { definition } from "./definition"
 import { projectSource } from "./project"
 import { toggleWidget, widgetStore } from "./register-widget"
@@ -26,11 +26,18 @@ const COUNTER_STYLE = `
 
 /**
  * The running-subagent counter beside a session header or at the end of the side panel's strip. It reads the
- * session from props where it renders, so a routed session switch updates it without a remount.
+ * session from props where it renders, so a routed session switch updates it without a remount. A cached
+ * timeline stays mounted while hidden (`active` false): its badge then counts nothing, and counts again when
+ * the timeline shows.
  */
-function SessionSubagentBadge(props: { session: MountedSession; compact?: boolean }): JSX.Element {
+function SessionSubagentBadge(props: {
+  session: MountedSession
+  compact?: boolean
+  active?: boolean
+}): JSX.Element {
   const ctx = usePlugin()
-  const counts = projectCounts(() => props.session.server.data, () => projectSource(props.session))
+  const all = projectCounts(() => props.session.server.data, () => projectSource(props.session))
+  const counts = () => (props.active === false ? emptyProjectCounts() : all())
   return (
     <Show when={counts().total > 0}>
       <span class="ow-subagent-summary" title={ctx.plural("subagents.running", counts().total)}>
@@ -52,7 +59,9 @@ export function registerCounter(ctx: SetupContext<typeof definition>): void {
   ctx.add(Style, COUNTER_STYLE)
   ctx.add(Slot, {
     at: "session.header",
-    render: (input) => <SessionSubagentBadge session={input.session} compact={input.compact} />,
+    render: (input) => (
+      <SessionSubagentBadge session={input.session} compact={input.compact} active={input.active} />
+    ),
   })
   ctx.add(Slot, {
     at: "session.panel.end",

@@ -15,7 +15,8 @@ export interface StatsSession {
 export interface SessionTotals {
   tokens: TokenLike
   cost: number
-  members: string[]
+  /** How many sessions the subtree covers, this one included. */
+  sessions: number
 }
 
 /**
@@ -58,15 +59,15 @@ export function sessionTotals(sessions: readonly StatsSession[]): Map<string, Se
       if (session === undefined) continue
       let tokens = session.tokens ?? EMPTY_TOKENS
       let cost = session.cost ?? 0
-      const members = [frame.id]
+      let sessions = 1
       for (const child of children) {
         const childTotals = totals.get(child)
         if (childTotals === undefined) continue
         tokens = addTokens(tokens, childTotals.tokens)
         cost += childTotals.cost
-        for (const member of childTotals.members) members.push(member)
+        sessions += childTotals.sessions
       }
-      totals.set(frame.id, { tokens, cost, members })
+      totals.set(frame.id, { tokens, cost, sessions })
     }
   }
   for (const session of byID.values()) {

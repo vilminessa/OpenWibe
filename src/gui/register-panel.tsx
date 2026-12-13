@@ -36,7 +36,7 @@ function MobilePanel(props: { ctx: Context; session: MountedSession }): JSX.Elem
     };color:inherit;font:inherit;font-size:0.85em;cursor:pointer`
   return (
     <div style="display:flex;flex-direction:column;height:100%;min-height:0">
-      <div style="display:flex;gap:0.25em;padding:0.5em 0.75em 0">
+      <div style="display:flex;flex-wrap:wrap;gap:0.25em;min-width:0;padding:0.5em 0.75em 0">
         <button type="button" onClick={() => setTab(AGENTS)} style={chip(AGENTS)}>
           {props.ctx.t("panel.agents")}
         </button>
