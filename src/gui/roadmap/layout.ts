@@ -139,7 +139,10 @@ export function buildGraph(stages: readonly RoadmapStage[]): RoadmapGraph {
     for (let index = 0; index + 1 < sequence.length; index += 1) {
       const from = sequence[index]
       const to = sequence[index + 1]
-      if ((dependencies.get(to.id) ?? []).includes(from.id)) continue
+      // A solid edge in either direction already says how these two connect; a dashed one would double it or run backwards.
+      const depends = (dependencies.get(to.id) ?? []).includes(from.id)
+      const dependsBack = (dependencies.get(from.id) ?? []).includes(to.id)
+      if (depends || dependsBack) continue
       edges.push({ from: from.id, to: to.id, kind: "sequence" })
     }
   }

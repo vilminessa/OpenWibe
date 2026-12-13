@@ -171,6 +171,14 @@ describe("buildGraph", () => {
     expect(graph.edges).toEqual([{ from: "a", to: "b", kind: "depends" }])
   })
 
+  test("draws no sequence edge backwards when the earlier stage depends on the later one", () => {
+    const graph = buildGraph([
+      stage("a", { order: 0, phase: "build", dependsOn: ["b"] }),
+      stage("b", { order: 1, phase: "build" }),
+    ])
+    expect(graph.edges).toEqual([{ from: "b", to: "a", kind: "depends" }])
+  })
+
   test("keeps the sequence of a phase while its stages also have other dependencies", () => {
     const graph = buildGraph([
       stage("root"),
