@@ -4,6 +4,8 @@ import type { FileChange } from "../git"
 import { OUTSIDE_WORKTREE } from "../counts"
 import type { SubagentActivity } from "../subagents"
 import {
+  diffLineKind,
+  diffLines,
   entryName,
   entryPath,
   entryRelative,
@@ -14,6 +16,8 @@ import {
   projectSource,
   sortActivities,
   statusLetter,
+  treeCells,
+  treeChildGuides,
   withCurrentWorktree,
   worktreeLabel,
   matchChange,
@@ -185,5 +189,46 @@ describe("errorMessage", () => {
     expect(errorMessage("plain")).toBe("plain")
     expect(errorMessage({ message: "field" })).toBe("field")
     expect(errorMessage(42)).toBe("42")
+  })
+})
+
+describe("treeCells and treeChildGuides", () => {
+  test("draws a cell per ancestor and an elbow for the row", () => {
+    expect(treeCells([], false)).toEqual(["branch"])
+    expect(treeCells([], true)).toEqual(["last"])
+    expect(treeCells([true, false], true)).toEqual(["line", "blank", "last"])
+  })
+
+  test("children continue their parent's line only when it is not last", () => {
+    expect(treeChildGuides([], false)).toEqual([true])
+    expect(treeChildGuides([], true)).toEqual([false])
+    expect(treeChildGuides([true, false], true)).toEqual([true, false, false])
+  })
+})
+
+describe("diffLineKind and diffLines", () => {
+  test("tells added, removed, hunk and meta lines apart", () => {
+    expect(diffLineKind("+added")).toBe("add")
+    expect(diffLineKind("-removed")).toBe("delete")
+    expect(diffLineKind("@@ -1,2 +1,3 @@")).toBe("hunk")
+    expect(diffLineKind("diff --git a/x b/x")).toBe("meta")
+    expect(diffLineKind("index 123..456")).toBe("meta")
+    expect(diffLineKind("+++ b/file.ts")).toBe("meta")
+    expect(diffLineKind("--- a/file.ts")).toBe("meta")
+    expect(diffLineKind("\\ No newline at end of file")).toBe("meta")
+    expect(diffLineKind(" unchanged")).toBe("context")
+  })
+
+  test("keeps a removed line that starts with dashes removed", () => {
+    expect(diffLineKind("---not a header")).toBe("delete")
+  })
+
+  test("splits a patch and drops the final newline's empty line", () => {
+    expect(diffLines("+one\n-two\n context\n")).toEqual([
+      { kind: "add", text: "+one" },
+      { kind: "delete", text: "-two" },
+      { kind: "context", text: " context" },
+    ])
+    expect(diffLines("")).toEqual([])
   })
 })

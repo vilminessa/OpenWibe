@@ -13,6 +13,15 @@ export const en = {
   "panel.worktreesError": "Could not load worktrees",
   "panel.statusError": "Could not read the changes",
   "panel.diffUnavailable": "No diff available",
+  "panel.retry": "retry",
+  "widget.title": "OpenWibe",
+  "widget.open": "Open the OpenWibe widget",
+  "widget.close": "Close the OpenWibe widget",
+  "widget.collapse": "Collapse the OpenWibe widget",
+  "widget.expand": "Expand the OpenWibe widget",
+  "widget.noSession": "Open a session to see agents and git",
+  "widget.loading": "Loading the session screen…",
+  "command.toggleWidget": "Toggle the OpenWibe widget",
 } as const
 
 /** Every key the English catalog defines; other locales provide the same set. */

@@ -1,10 +1,11 @@
 import type { Context, MountedSession } from "@opencode/plugin/gui"
-import { createLatest, usePanel } from "@opencode/plugin/gui"
+import { createLatest } from "@opencode/plugin/gui"
 import type { Accessor } from "solid-js"
 import { createMemo } from "solid-js"
 import { projectSource } from "../project"
 import { collectWorktrees } from "../worktrees"
 import { mergeWorktrees } from "./rows"
+import { useOptionalPanel } from "./use-panel"
 
 /** What a worktree list entry needs here: its directory. */
 interface WorktreeEntry {
@@ -21,16 +22,32 @@ interface WorktreeListEntry {
 /** How long a listed worktree set is reused before the server is asked again. */
 const WORKTREE_CACHE_MS = 30_000
 
-// One request per project: the agents and git tabs are often mounted together and would ask for the same list.
+// One request per server and project: the agents and git tabs are often mounted together and would ask for the
+// same list. Project ids are only unique within a server, so the key includes the server's.
 const worktreeLists = new Map<string, WorktreeListEntry>()
 
-function listWorktrees(ctx: Context, projectID: string): Promise<readonly WorktreeEntry[]> {
-  const cached = worktreeLists.get(projectID)
+/** The shared cache key of one project on one server. */
+function worktreeKey(serverID: string, projectID: string): string {
+  return `${serverID}\n${projectID}`
+}
+
+/** The project id inside a `worktreeKey`. */
+function projectOf(key: string): string {
+  return key.slice(key.indexOf("\n") + 1)
+}
+
+function listWorktrees(ctx: Context, key: string): Promise<readonly WorktreeEntry[]> {
+  const now = Date.now()
+  // Drop expired lists so the cache does not keep every project ever shown.
+  for (const [entryKey, entry] of worktreeLists) {
+    if (entry.promise === undefined && now - entry.at >= WORKTREE_CACHE_MS) worktreeLists.delete(entryKey)
+  }
+  const cached = worktreeLists.get(key)
   if (cached?.promise !== undefined) return cached.promise
-  if (cached?.data !== undefined && Date.now() - cached.at < WORKTREE_CACHE_MS) return Promise.resolve(cached.data)
-  const entry: WorktreeListEntry = { at: Date.now() }
-  worktreeLists.set(projectID, entry)
-  entry.promise = ctx.client.worktree.list({ projectID }).then(
+  if (cached?.data !== undefined) return Promise.resolve(cached.data)
+  const entry: WorktreeListEntry = { at: now }
+  worktreeLists.set(key, entry)
+  entry.promise = ctx.client.worktree.list({ projectID: projectOf(key) }).then(
     (data) => {
       entry.promise = undefined
       entry.data = data
@@ -38,7 +55,7 @@ function listWorktrees(ctx: Context, projectID: string): Promise<readonly Worktr
       return data
     },
     (error: unknown) => {
-      if (worktreeLists.get(projectID) === entry) worktreeLists.delete(projectID)
+      if (worktreeLists.get(key) === entry) worktreeLists.delete(key)
       throw error
     },
   )
@@ -58,10 +75,14 @@ export function useWorktrees(
   loading: Accessor<boolean>
   error: Accessor<unknown>
 } {
-  const panel = usePanel()
+  const panel = useOptionalPanel()
   const listed = createLatest(
-    () => (panel.visible() ? session.project?.id : undefined),
-    (projectID) => listWorktrees(ctx, projectID),
+    () => {
+      if (!(panel?.visible() ?? true)) return undefined
+      const projectID = session.project?.id
+      return projectID === undefined ? undefined : worktreeKey(session.server.id, projectID)
+    },
+    (key) => listWorktrees(ctx, key),
   )
   const worktrees = createMemo(() =>
     mergeWorktrees(

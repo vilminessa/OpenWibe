@@ -5,7 +5,16 @@ import type { Element } from "solid-js"
 import { createMemo, createStore, For, onCleanup, Show } from "solid-js"
 import type { FileChange } from "../git"
 import { normalizePath } from "../worktrees"
-import { entryName, entryPath, entryRelative, errorMessage, matchChange, statusLetter } from "./rows"
+import {
+  entryName,
+  entryPath,
+  entryRelative,
+  errorMessage,
+  matchChange,
+  statusLetter,
+  treeCells,
+  treeChildGuides,
+} from "./rows"
 
 /** What the tree needs: the routed session and its screen, the shown worktree and the change markers by path. */
 export interface GitTreeProps {
@@ -65,6 +74,7 @@ function WorkspaceTree(
     screen: SessionScreen
   },
 ): Element {
+  const ctx = usePlugin()
   const tree = () => props.screen.file.tree
   createKeyed(
     () => (props.visible ? normalizePath(props.directory) : undefined),
@@ -72,27 +82,50 @@ function WorkspaceTree(
       void tree().sync("").catch(() => undefined)
     },
   )
+  const list = () => tree().list("")
+  const root = () => tree().state("")
+  const retry = () => {
+    void tree().sync("", { force: true }).catch(() => undefined)
+  }
   return (
-    <ul style="list-style:none;margin:0;padding:0">
-      <For each={tree().list("")}>
-        {(node) => (
-          <WorkspaceNode
-            node={node}
-            depth={0}
-            tree={tree()}
-            changes={props.changes}
-            selected={props.selected}
-            onSelect={props.onSelect}
+    <>
+      <ul class="ow-tree">
+        <For each={list()}>
+          {(node, index) => (
+            <WorkspaceNode
+              node={node}
+              guides={[]}
+              last={index() === list().length - 1}
+              tree={tree()}
+              changes={props.changes}
+              selected={props.selected}
+              onSelect={props.onSelect}
+            />
+          )}
+        </For>
+      </ul>
+      <Show when={root()?.loading === true}>
+        <TreeServiceRow guides={[]} last={root()?.error === undefined} text="…" />
+      </Show>
+      <Show when={root()?.error}>
+        {(error) => (
+          <TreeServiceRow
+            guides={[]}
+            last
+            text={`${error()} (${ctx.t("panel.retry")})`}
+            error
+            onClick={retry}
           />
         )}
-      </For>
-    </ul>
+      </Show>
+    </>
   )
 }
 
 function WorkspaceNode(props: {
   node: FileNode
-  depth: number
+  guides: readonly boolean[]
+  last: boolean
   tree: WorkspaceTreeApi
   changes: ReadonlyMap<string, FileChange>
   selected: string | undefined
@@ -105,10 +138,13 @@ function WorkspaceNode(props: {
     else props.tree.expand(props.node.path)
   }
   const change = () => matchChange(props.changes, props.node.path)
+  const children = () => props.tree.list(props.node.path)
+  const childGuides = () => treeChildGuides(props.guides, props.last)
   return (
-    <li>
+    <li class="ow-tree-item">
       <TreeRow
-        depth={props.depth}
+        guides={props.guides}
+        last={props.last}
         name={props.node.name}
         type={props.node.type}
         expanded={expanded()}
@@ -118,25 +154,30 @@ function WorkspaceNode(props: {
       />
       <Show when={props.node.type === "directory" && expanded()}>
         <Show when={state()?.loading === true}>
-          <div style={`padding-left:${(props.depth + 1) * 0.9 + 0.6}em;opacity:0.6`}>…</div>
+          <TreeServiceRow
+            guides={childGuides()}
+            last={state()?.error === undefined && children().length === 0}
+            text="…"
+          />
         </Show>
         <Show when={state()?.error}>
-          {(error) => (
-            <div style={`padding-left:${(props.depth + 1) * 0.9 + 0.6}em;color:#d05050;font-size:0.85em`}>{error()}</div>
-          )}
+          {(error) => <TreeServiceRow guides={childGuides()} last={children().length === 0} text={error()} error />}
         </Show>
-        <For each={props.tree.list(props.node.path)}>
-          {(child) => (
-            <WorkspaceNode
-              node={child}
-              depth={props.depth + 1}
-              tree={props.tree}
-              changes={props.changes}
-              selected={props.selected}
-              onSelect={props.onSelect}
-            />
-          )}
-        </For>
+        <ul class="ow-tree">
+          <For each={children()}>
+            {(child, index) => (
+              <WorkspaceNode
+                node={child}
+                guides={childGuides()}
+                last={index() === children().length - 1}
+                tree={props.tree}
+                changes={props.changes}
+                selected={props.selected}
+                onSelect={props.onSelect}
+              />
+            )}
+          </For>
+        </ul>
       </Show>
     </li>
   )
@@ -191,21 +232,23 @@ function ApiTree(props: TreeProps): Element {
     path: string
     name: string
     type: "file" | "directory"
-    depth: number
+    guides: readonly boolean[]
+    last: boolean
   }
 
   const rows = createMemo<Row[]>(() => {
     const result: Row[] = []
-    const visit = (path: string, depth: number): void => {
+    const visit = (path: string, guides: readonly boolean[]): void => {
       const entries = cache[key(path)]?.entries
       if (entries === undefined) return
-      for (const entry of entries) {
+      entries.forEach((entry, index) => {
+        const last = index === entries.length - 1
         const full = entryPath(path, entryRelative(props.directory, entry.path))
-        result.push({ path: full, name: entryName(full), type: entry.type, depth })
-        if (entry.type === "directory" && expanded[key(full)] === true) visit(full, depth + 1)
-      }
+        result.push({ path: full, name: entryName(full), type: entry.type, guides, last })
+        if (entry.type === "directory" && expanded[key(full)] === true) visit(full, treeChildGuides(guides, last))
+      })
     }
-    visit("", 0)
+    visit("", [])
     return result
   })
 
@@ -225,74 +268,132 @@ function ApiTree(props: TreeProps): Element {
 
   const root = () => cache[key("")]
   return (
-    <div>
-      <For each={rows()}>
+    <div class="ow-tree">
+      <For each={rows()} keyed={false}>
         {(row) => {
-          const state = () => cache[key(row.path)]
+          const state = () => cache[key(row().path)]
           return (
             <TreeRow
-              depth={row.depth}
-              name={row.name}
-              type={row.type}
-              expanded={row.type === "directory" ? expanded[key(row.path)] === true : undefined}
-              active={props.selected === row.path}
-              change={matchChange(props.changes, row.path)}
+              guides={row().guides}
+              last={row().last}
+              name={row().name}
+              type={row().type}
+              expanded={row().type === "directory" ? expanded[key(row().path)] === true : undefined}
+              active={props.selected === row().path}
+              change={matchChange(props.changes, row().path)}
               detail={state()?.loading === true ? "…" : state()?.error}
-              onClick={row.type === "directory" ? () => toggle(row.path) : () => props.onSelect(row.path)}
+              detailError={state()?.loading !== true && state()?.error !== undefined}
+              onClick={() => {
+                const current = row()
+                if (current.type === "directory") toggle(current.path)
+                else props.onSelect(current.path)
+              }}
             />
           )
         }}
       </For>
       <Show when={root()?.loading === true}>
-        <div style="padding:0.2em 0.6em;opacity:0.6">…</div>
+        <TreeServiceRow guides={[]} last={false} text="…" />
       </Show>
       <Show when={root()?.error}>
-        {(error) => <p style="margin:0.2em 0.6em;color:#d05050;font-size:0.85em">{error()}</p>}
+        {(error) => <TreeServiceRow guides={[]} last={true} text={error()} error />}
       </Show>
     </div>
   )
 }
 
+/** The gutter of one row: ancestor guides and the row's own elbow, drawn as fixed-width cells. */
+function TreeGutter(props: { guides: readonly boolean[]; last: boolean }): Element {
+  return (
+    <span class="ow-tree-gutter" aria-hidden="true">
+      {treeCells(props.guides, props.last).map((cell) => (
+        <span class={`ow-tree-cell ow-tree-cell-${cell}`} />
+      ))}
+    </span>
+  )
+}
+
+/** A loading or error line under a directory, on the same gutter as the rows around it. With `onClick` it is a retry button. */
+export function TreeServiceRow(props: {
+  guides: readonly boolean[]
+  last: boolean
+  text: string
+  error?: boolean
+  onClick?: () => void
+}): Element {
+  const row = () =>
+    props.error === true ? "ow-tree-row ow-tree-row-service ow-tree-error" : "ow-tree-row ow-tree-row-service"
+  const text = () => (
+    <span class="ow-tree-service-text" title={props.text}>
+      {props.text}
+    </span>
+  )
+  return (
+    <Show
+      when={props.onClick !== undefined}
+      fallback={
+        <div class={row()}>
+          <TreeGutter guides={props.guides} last={props.last} />
+          {text()}
+        </div>
+      }
+    >
+      <button type="button" class={row()} style="cursor:pointer" onClick={() => props.onClick?.()}>
+        <TreeGutter guides={props.guides} last={props.last} />
+        {text()}
+      </button>
+    </Show>
+  )
+}
+
 function TreeRow(props: {
-  depth: number
+  guides: readonly boolean[]
+  last: boolean
   name: string
   type: "file" | "directory"
   expanded?: boolean
   active?: boolean
   change?: FileChange
   detail?: string
+  detailError?: boolean
   onClick: () => void
 }): Element {
   const color = () => changeColor(props.change)
   return (
     <button
       type="button"
+      class="ow-tree-row"
+      data-active={props.active === true ? "true" : undefined}
+      data-muted={props.type === "file" && props.change === undefined ? "true" : undefined}
       onClick={() => props.onClick()}
       title={props.detail}
-      style={`display:flex;align-items:center;gap:0.4em;width:100%;padding:0.15em 0.4em 0.15em ${
-        0.4 + props.depth * 0.9
-      }em;border:0;border-radius:4px;background:${
-        props.active === true ? "rgba(127,127,127,0.18)" : "transparent"
-      };color:inherit;font:inherit;text-align:left;cursor:pointer`}
     >
-      <span style="opacity:0.6;width:1em;flex:none">
-        {props.type === "directory" ? (props.expanded === true ? "▾" : "▸") : "·"}
+      <TreeGutter guides={props.guides} last={props.last} />
+      <span class="ow-tree-chevron" aria-hidden="true">
+        {props.type === "directory" ? (props.expanded === true ? "▾" : "▸") : ""}
       </span>
-      <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{props.name}</span>
+      <span class="ow-tree-icon" aria-hidden="true">
+        {props.type === "directory" ? "▣" : "▢"}
+      </span>
+      <span class={props.type === "directory" ? "ow-tree-name ow-tree-name-dir" : "ow-tree-name ow-tree-name-file"}>
+        {props.name}
+      </span>
       <Show when={props.detail}>
-        <span style="opacity:0.55;font-size:0.85em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">
+        <span class={props.detailError === true ? "ow-tree-detail ow-tree-detail-error" : "ow-tree-detail"}>
           {props.detail}
         </span>
       </Show>
-      <Show when={props.change}>
-        {(change) => (
-          <span style={`margin-left:auto;flex:none;color:${color()};font-size:0.8em`}>
-            {statusLetter(change().status)}
-            <Show when={change().additions > 0}> +{change().additions}</Show>
-            <Show when={change().deletions > 0}> −{change().deletions}</Show>
-          </span>
-        )}
-      </Show>
+      <span class="ow-tree-change" style={`color:${color() ?? "inherit"}`}>
+        <Show when={props.change}>
+          {(change) => (
+            <>
+              <span class="ow-tree-change-letter">{statusLetter(change().status)}</span>
+              <span class="ow-tree-change-count">{change().additions > 0 ? `+${change().additions}` : ""}</span>
+              <span class="ow-tree-change-count">{change().deletions > 0 ? `−${change().deletions}` : ""}</span>
+            </>
+          )}
+        </Show>
+      </span>
     </button>
   )
 }

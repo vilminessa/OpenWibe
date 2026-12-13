@@ -15,4 +15,13 @@ export const ru: Record<MessageKey, string> = {
   "panel.worktreesError": "Не удалось загрузить worktree",
   "panel.statusError": "Не удалось прочитать изменения",
   "panel.diffUnavailable": "Дифф недоступен",
+  "panel.retry": "повторить",
+  "widget.title": "OpenWibe",
+  "widget.open": "Открыть виджет OpenWibe",
+  "widget.close": "Закрыть виджет OpenWibe",
+  "widget.collapse": "Свернуть виджет OpenWibe",
+  "widget.expand": "Развернуть виджет OpenWibe",
+  "widget.noSession": "Откройте сессию, чтобы увидеть агентов и git",
+  "widget.loading": "Экран сессии загружается…",
+  "command.toggleWidget": "Переключить виджет OpenWibe",
 }

@@ -1,11 +1,12 @@
 import type { Context, MountedSession, PanelTab, SessionScreen } from "@opencode/plugin/gui"
-import { Command, MenuItem, Panel } from "@opencode/plugin/gui"
+import { Command, MenuItem, Panel, Style } from "@opencode/plugin/gui"
 import type { Element } from "solid-js"
 import { createSignal, Match, Show, Switch } from "solid-js"
 import { readProjectCounts } from "./counts"
 import { AgentsTabLabel, AgentsView } from "./panel/AgentsView"
 import { GitView } from "./panel/GitView"
 import { projectSource } from "./panel/rows"
+import { TREE_STYLE } from "./panel/tree-style"
 
 const PANEL = "wibe"
 const AGENTS = "agents"
@@ -58,6 +59,7 @@ function MobilePanel(props: { ctx: Context; session: MountedSession; screen: Ses
  * that opens the agents tab. Tab objects are created once and returned unchanged, as the host requires.
  */
 export function registerPanel(ctx: Context): void {
+  ctx.add(Style, TREE_STYLE)
   const tabs: Record<string, PanelTab> = {
     [AGENTS]: {
       id: AGENTS,

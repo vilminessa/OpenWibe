@@ -4,6 +4,19 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Added
+
+- Floating OpenWibe widget in the bottom-left corner of the main window: draggable, collapsible card with the Agents and Git views, a launcher pill when closed, and globally stored position, open state and active tab.
+- `Toggle the OpenWibe widget` command; the titlebar pill now shows the subagent count for every open session (including zero) and toggles the widget.
+- Tree view with nested guide lines, fixed columns (chevron, type icon, name, change marker) and a line-colored diff view.
+- Bounded retries for VCS syncs, a shared worktree cache keyed by server and project, and a retry action for git status errors.
+
+### Changed
+
+- The side panel remains available as an alternative entry point next to the widget.
+
 ## [0.1.0] - 2026-12-13
 
 ### Added

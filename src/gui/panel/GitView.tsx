@@ -1,13 +1,15 @@
 import type { MountedSession, SessionScreen } from "@opencode/plugin/gui"
-import { createKeyed, createLatest, usePanel, usePlugin } from "@opencode/plugin/gui"
+import { createKeyed, createLatest, usePlugin } from "@opencode/plugin/gui"
 import type { Element } from "solid-js"
 import { createMemo, createSignal, For, Match, Show, Switch } from "solid-js"
 import type { FileChange } from "../git"
 import { aggregate, relativePath, statusMap } from "../git"
 import { matchWorktree, normalizePath } from "../worktrees"
 import { debounced } from "./debounce"
-import { GitTree } from "./GitTree"
-import { errorMessage, matchChange, normalizeChanges, statusLetter, withCurrentWorktree, worktreeLabel } from "./rows"
+import { GitTree, TreeServiceRow } from "./GitTree"
+import { diffLines, errorMessage, matchChange, normalizeChanges, statusLetter, withCurrentWorktree, worktreeLabel } from "./rows"
+import { createSyncRetries } from "./sync-retry"
+import { useOptionalPanel } from "./use-panel"
 import { useWorktrees } from "./use-worktrees"
 
 const muted = "opacity:0.65"
@@ -25,15 +27,18 @@ function statusColor(status: FileChange["status"]): string {
  */
 export function GitView(props: { session: MountedSession; screen: SessionScreen }): Element {
   const ctx = usePlugin()
-  const panel = usePanel()
-  const visible = () => panel.visible()
+  const panel = useOptionalPanel()
+  // Outside a panel, such as in the floating widget, the view is shown whenever it renders.
+  const visible = () => panel?.visible() ?? true
   const source = useWorktrees(ctx, props.session)
   const choices = createMemo(() => withCurrentWorktree(source.worktrees(), props.session.directory))
   const [picked, setPicked] = createSignal<{ key: string; directory: string }>()
   const selected = createMemo(() => {
     const pick = picked()
     if (pick !== undefined && pick.key === props.session.key) return pick.directory
-    return props.session.directory
+    // Default to the worktree containing the session's directory, so the chip, the requests and the tree
+    // all name one directory; a session outside every worktree (or with no worktrees) keeps its own.
+    return matchWorktree(props.session.directory, choices()) ?? props.session.directory
   })
   const [selectedFile, setSelectedFile] = createSignal<string>()
   const root = () => props.session.project?.worktree ?? props.session.directory
@@ -42,9 +47,16 @@ export function GitView(props: { session: MountedSession; screen: SessionScreen 
 
   // Requests follow a debounced directory, and only while the tab is visible.
   const directory = debounced(() => (visible() ? selected() : undefined), 120)
-  const statuses = createLatest(directory, (target, signal) =>
-    ctx.client.vcs.status({ location: { directory: target } }, { signal }),
+  // A retry bumps this counter; it is part of the request key, so the status request runs again.
+  const [statusAttempt, setStatusAttempt] = createSignal(0)
+  const statuses = createLatest(
+    () => {
+      const target = directory()
+      return target === undefined ? undefined : { target, attempt: statusAttempt() }
+    },
+    (query, signal) => ctx.client.vcs.status({ location: { directory: query.target } }, { signal }),
   )
+  const retryStatuses = () => setStatusAttempt((value) => value + 1)
   // createLatest keeps the last result while the next request runs; ignore one that belongs to another directory.
   const statusResult = createMemo(() => {
     const latest = statuses.latest
@@ -65,16 +77,27 @@ export function GitView(props: { session: MountedSession; screen: SessionScreen 
   const summary = createMemo(() => aggregate(files()))
   const branch = () =>
     selected() === "" ? undefined : props.session.server.data.location.vcs.info({ directory: selected() })?.branch.current
+  const retries = createSyncRetries()
   const synced = new Set<string>()
   createKeyed(
-    () => (visible() ? selected() : undefined),
-    (target) => {
-      const key = normalizePath(target)
+    () => (visible() ? { target: selected(), retry: retries.retry() } : undefined),
+    (sync) => {
+      const key = normalizePath(sync.target)
+      // A worktree that left the selection no longer needs its budget; the current one keeps its count.
+      retries.reset([key])
       if (synced.has(key)) return
       synced.add(key)
-      void props.session.server.data.location.vcs.sync({ directory: target }).catch(() => {
-        synced.delete(key)
-      })
+      void props.session.server.data.location.vcs.sync({ directory: sync.target }).then(
+        () => retries.succeeded(key),
+        () => {
+          synced.delete(key)
+          // Bumping the retry counter re-runs this key a bounded number of times.
+          retries.failed(key)
+        },
+      )
+    },
+    {
+      equals: (previous, next) => previous.target === next.target && previous.retry === next.retry,
     },
   )
 
@@ -167,9 +190,13 @@ export function GitView(props: { session: MountedSession; screen: SessionScreen 
 
       <div style="flex:1;min-height:0;overflow:auto;padding:0 0.75em 0.75em">
         <Show when={failed()}>
-          <p style="margin:0 0 0.35em;color:#d05050;font-size:0.85em">
-            {ctx.t("panel.statusError")}: {errorMessage(statuses.error)}
-          </p>
+          <TreeServiceRow
+            guides={[]}
+            last={false}
+            text={`${ctx.t("panel.statusError")}: ${errorMessage(statuses.error)} (${ctx.t("panel.retry")})`}
+            error
+            onClick={retryStatuses}
+          />
         </Show>
         <Switch
           fallback={
@@ -197,34 +224,38 @@ export function GitView(props: { session: MountedSession; screen: SessionScreen 
         {(file) => {
           const change = () => matchChange(changes(), file())
           return (
-            <footer style="border-top:1px solid rgba(127,127,127,0.3);padding:0.5em 0.75em;max-height:40%;overflow:auto">
-              <div style="display:flex;align-items:center;gap:0.5em">
-                <span title={file()} style="font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">
+            <footer class="ow-diff-foot">
+              <div class="ow-diff-head">
+                <span class="ow-diff-path" title={file()}>
                   {file()}
                 </span>
                 <Show when={change()}>
                   {(entry) => (
-                    <span style={`color:${statusColor(entry().status)};font-size:0.8em;flex:none`}>
-                      {statusLetter(entry().status)} +{entry().additions} −{entry().deletions}
+                    <span class="ow-diff-chip" data-status={entry().status}>
+                      <span>{statusLetter(entry().status)}</span>
+                      <span>+{entry().additions}</span>
+                      <span>−{entry().deletions}</span>
                     </span>
                   )}
                 </Show>
               </div>
               <Show when={diff.error !== undefined}>
-                <p style="margin:0.25em 0 0;color:#c98a00;font-size:0.85em">{errorMessage(diff.error)}</p>
+                <p class="ow-diff-error">{errorMessage(diff.error)}</p>
               </Show>
               <Show when={shownDiff()}>
                 {(entry) => (
-                  <pre style="margin:0.35em 0 0;padding:0.35em;background:rgba(127,127,127,0.1);border-radius:4px;font-size:0.8em;white-space:pre-wrap;overflow-wrap:anywhere">
-                    {entry().patch}
+                  <pre class="ow-diff">
+                    <For each={diffLines(entry().patch)}>
+                      {(line) => <span class={`ow-diff-line ow-diff-${line.kind}`}>{line.text}</span>}
+                    </For>
                   </pre>
                 )}
               </Show>
               <Show when={shownDiff() === undefined && diff.loading}>
-                <p style={`margin:0.25em 0 0;${muted}`}>{ctx.t("panel.loading")}</p>
+                <p class="ow-diff-note">{ctx.t("panel.loading")}</p>
               </Show>
               <Show when={shownDiff() === undefined && !diff.loading && diff.error === undefined}>
-                <p style={`margin:0.25em 0 0;${muted}`}>{ctx.t("panel.diffUnavailable")}</p>
+                <p class="ow-diff-note">{ctx.t("panel.diffUnavailable")}</p>
               </Show>
             </footer>
           )

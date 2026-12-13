@@ -1,10 +1,28 @@
-import type { Context, MountedSession } from "@opencode/plugin/gui"
-import { Slot, TitlebarItem, usePlugin } from "@opencode/plugin/gui"
+import type { MountedSession, SetupContext } from "@opencode/plugin/gui"
+import { Slot, Style, TitlebarItem, usePlugin } from "@opencode/plugin/gui"
 import type { Element } from "solid-js"
 import { Show } from "solid-js"
 import { SubagentBadge } from "./components/SubagentBadge"
 import { projectCounts, readProjectCounts } from "./counts"
+import type { definition } from "./definition"
 import { projectSource } from "./project"
+import { toggleWidget, widgetStore } from "./register-widget"
+
+/** The running-subagent counter's layout beside a session header or in the panel's strip. */
+const COUNTER_STYLE = `
+.ow-subagent-summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35em;
+  min-width: 0;
+}
+
+.ow-subagent-summary-label {
+  font-size: 0.85em;
+  opacity: 0.7;
+  white-space: nowrap;
+}
+`
 
 /**
  * The running-subagent counter beside a session header or at the end of the side panel's strip. It reads the
@@ -27,9 +45,11 @@ function SessionSubagentBadge(props: { session: MountedSession; compact?: boolea
 
 /**
  * Registers the running-subagent counter where a session shows it: the timeline title row, the end of the side
- * panel's tab strip, and a titlebar pill that opens the agents panel. Nothing is registered while no subagent runs.
+ * panel's tab strip, and a titlebar pill that toggles the floating widget. The pill shows while a session is open,
+ * with the count even when it is zero.
  */
-export function registerCounter(ctx: Context): void {
+export function registerCounter(ctx: SetupContext<typeof definition>): void {
+  ctx.add(Style, COUNTER_STYLE)
   ctx.add(Slot, {
     at: "session.header",
     render: (input) => <SessionSubagentBadge session={input.session} compact={input.compact} />,
@@ -42,16 +62,13 @@ export function registerCounter(ctx: Context): void {
     const session = ctx.sessions.current()
     if (session === undefined) return undefined
     const total = readProjectCounts(session.server.data, projectSource(session)).total
-    if (total <= 0) return undefined
     return {
       id: "subagents",
       label: String(total),
       title: ctx.plural("subagents.running", total),
       icon: "fork",
-      run: () => {
-        const current = ctx.sessions.current()
-        if (current !== undefined) ctx.layout.open(`${ctx.id}:agents`, current)
-      },
+      pressed: widgetStore(ctx).value.open,
+      run: () => toggleWidget(ctx),
     }
   })
 }

@@ -1,5 +1,5 @@
 import type { Context, MountedSession } from "@opencode/plugin/gui"
-import { createKeyed, usePanel, usePlugin } from "@opencode/plugin/gui"
+import { createKeyed, usePlugin } from "@opencode/plugin/gui"
 import type { Element } from "solid-js"
 import { createMemo, For, Show } from "solid-js"
 import { SubagentBadge } from "../components/SubagentBadge"
@@ -7,6 +7,8 @@ import { OUTSIDE_WORKTREE, projectCounts, readProjectCounts } from "../counts"
 import type { SubagentActivity } from "../subagents"
 import { normalizePath } from "../worktrees"
 import { errorMessage, groupActivities, projectSource, sortActivities, worktreeLabel } from "./rows"
+import { createSyncRetries } from "./sync-retry"
+import { useOptionalPanel } from "./use-panel"
 import { useWorktrees } from "./use-worktrees"
 
 const muted = "opacity:0.65"
@@ -41,7 +43,7 @@ function openActivity(ctx: Context, session: MountedSession, activity: SubagentA
  */
 export function AgentsView(props: { session: MountedSession }): Element {
   const ctx = usePlugin()
-  const panel = usePanel()
+  const panel = useOptionalPanel()
   const source = useWorktrees(ctx, props.session)
   const worktrees = source.worktrees
   const counts = projectCounts(() => props.session.server.data, () => projectSource(props.session))
@@ -51,19 +53,33 @@ export function AgentsView(props: { session: MountedSession }): Element {
   const outside = createMemo(() => groups().get(OUTSIDE_WORKTREE) ?? [])
   const root = () => props.session.project?.worktree ?? props.session.directory
   const requested = new Set<string>()
+  const retries = createSyncRetries()
 
   // The branch of each worktree is read from synced VCS data; ask for it once per worktree while the tab is shown.
   createKeyed(
-    () => (panel.visible() ? worktrees() : []),
-    (directories) => {
-      for (const directory of directories) {
+    () => ((panel?.visible() ?? true) ? { directories: worktrees(), retry: retries.retry() } : undefined),
+    (sync) => {
+      // A worktree that left the list no longer needs its budget; the listed ones keep their counts.
+      retries.reset(sync.directories.map(normalizePath))
+      for (const directory of sync.directories) {
         const key = normalizePath(directory)
         if (requested.has(key)) continue
         requested.add(key)
-        void props.session.server.data.location.vcs.sync({ directory }).catch(() => {
-          requested.delete(key)
-        })
+        void props.session.server.data.location.vcs.sync({ directory }).then(
+          () => retries.succeeded(key),
+          () => {
+            requested.delete(key)
+            // Bumping the retry counter re-runs this key a bounded number of times.
+            retries.failed(key)
+          },
+        )
       }
+    },
+    {
+      equals: (previous, next) =>
+        previous.retry === next.retry &&
+        previous.directories.length === next.directories.length &&
+        previous.directories.every((directory, index) => directory === next.directories[index]),
     },
   )
 

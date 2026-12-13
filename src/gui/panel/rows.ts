@@ -133,6 +133,58 @@ export function statusLetter(status: FileChange["status"]): "A" | "M" | "D" {
   return "M"
 }
 
+/** One cell of a tree row's gutter: a continuing ancestor line, an empty gap, or the row's own elbow. */
+export type TreeCell = "line" | "blank" | "branch" | "last"
+
+/**
+ * The gutter cells of a tree row: one per ancestor guide, then the row's own elbow. A guide that continues draws a
+ * vertical line, a finished one leaves a gap, and the elbow ends with a corner when the row is its parent's last child.
+ */
+export function treeCells(guides: readonly boolean[], last: boolean): TreeCell[] {
+  return [...guides.map((continues): TreeCell => (continues ? "line" : "blank")), last ? "last" : "branch"]
+}
+
+/** The guides a row's children inherit: the row's own ancestors, plus whether the row continues below. */
+export function treeChildGuides(guides: readonly boolean[], last: boolean): boolean[] {
+  return [...guides, !last]
+}
+
+/** How a patch line reads in the diff view. */
+export type DiffLineKind = "add" | "delete" | "hunk" | "meta" | "context"
+
+/**
+ * The kind of one line of a unified diff: added and removed lines, hunk headers, file headers and other git lines as
+ * meta, and everything else as context. File headers are matched with their space so a removed line starting with
+ * `--` still reads as removed. The same heuristic makes an added line whose text starts with `++ ` read as a `+++ `
+ * header: that is rare enough next to a real header that the header wins.
+ */
+export function diffLineKind(line: string): DiffLineKind {
+  if (line.startsWith("+++ ") || line.startsWith("--- ")) return "meta"
+  if (line.startsWith("@@")) return "hunk"
+  if (
+    line.startsWith("diff ") ||
+    line.startsWith("index ") ||
+    line.startsWith("new file") ||
+    line.startsWith("deleted file") ||
+    line.startsWith("rename ") ||
+    line.startsWith("similarity ") ||
+    line.startsWith("Binary files") ||
+    line.startsWith("\\")
+  ) {
+    return "meta"
+  }
+  if (line.startsWith("+")) return "add"
+  if (line.startsWith("-")) return "delete"
+  return "context"
+}
+
+/** A patch split into its lines with their kinds; the empty line after the patch's final newline is dropped. */
+export function diffLines(patch: string): { kind: DiffLineKind; text: string }[] {
+  const lines = patch.split(/\r?\n/)
+  if (lines.length > 0 && lines[lines.length - 1] === "") lines.pop()
+  return lines.map((text) => ({ kind: diffLineKind(text), text }))
+}
+
 /** A short message for an unknown thrown value, for inline error states. */
 export function errorMessage(error: unknown): string {
   if (error instanceof Error) return error.message

@@ -1,0 +1,306 @@
+/**
+ * The git tab's tree and diff CSS. Colors are neutral translucent grays on the app's own background, with the
+ * change and diff colors matching the panel's inline markers, so the tree reads under both the light and dark theme.
+ */
+export const TREE_STYLE = `
+.ow-tree {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  min-width: 0;
+  font-size: 0.9em;
+}
+
+.ow-tree-item {
+  min-width: 0;
+  list-style: none;
+}
+
+.ow-tree-row {
+  box-sizing: border-box;
+  display: flex;
+  align-items: stretch;
+  gap: 0.35em;
+  width: 100%;
+  min-width: 0;
+  min-height: 22px;
+  margin: 0;
+  padding: 0 6px 0 2px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  line-height: 1.35;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ow-tree-row:hover {
+  background: rgba(127, 127, 127, 0.1);
+}
+
+.ow-tree-row[data-active="true"] {
+  background: rgba(127, 127, 127, 0.2);
+}
+
+.ow-tree-row:focus-visible {
+  outline: 1px solid rgba(127, 127, 127, 0.55);
+  outline-offset: -1px;
+}
+
+.ow-tree-row[data-muted="true"] .ow-tree-name {
+  opacity: 0.6;
+}
+
+.ow-tree-gutter {
+  display: flex;
+  flex: none;
+  align-self: stretch;
+}
+
+.ow-tree-cell {
+  position: relative;
+  flex: none;
+  align-self: stretch;
+  width: 15px;
+}
+
+.ow-tree-cell-line::before,
+.ow-tree-cell-branch::before,
+.ow-tree-cell-last::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 7px;
+  border-left: 1px solid rgba(127, 127, 127, 0.32);
+}
+
+.ow-tree-cell-last::before {
+  bottom: 50%;
+}
+
+.ow-tree-cell-branch::after,
+.ow-tree-cell-last::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 7px;
+  width: 8px;
+  border-bottom: 1px solid rgba(127, 127, 127, 0.32);
+}
+
+.ow-tree-chevron,
+.ow-tree-icon {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  align-self: center;
+  width: 1.1em;
+  height: 1.35em;
+}
+
+.ow-tree-chevron {
+  font-size: 0.85em;
+  opacity: 0.65;
+}
+
+.ow-tree-icon {
+  font-size: 0.85em;
+  opacity: 0.5;
+}
+
+.ow-tree-name {
+  flex: 1 1 auto;
+  align-self: center;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ow-tree-name-file {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.95em;
+}
+
+.ow-tree-name-dir {
+  font-weight: 600;
+}
+
+.ow-tree-detail {
+  flex: 0 1 auto;
+  align-self: center;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.85em;
+  opacity: 0.55;
+}
+
+.ow-tree-detail-error {
+  color: #d05050;
+  opacity: 0.9;
+}
+
+.ow-tree-change {
+  display: inline-flex;
+  justify-content: flex-end;
+  gap: 0.3em;
+  flex: none;
+  align-self: center;
+  min-width: 6.1em;
+  font-size: 0.8em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.ow-tree-change-letter {
+  width: 1.1em;
+  font-weight: 600;
+  text-align: center;
+}
+
+.ow-tree-change-count {
+  min-width: 2.2em;
+  text-align: right;
+  opacity: 0.85;
+}
+
+.ow-tree-row-service {
+  cursor: default;
+  font-size: 0.85em;
+  opacity: 0.65;
+}
+
+.ow-tree-row-service:hover {
+  background: transparent;
+}
+
+.ow-tree-row-service.ow-tree-error {
+  color: #d05050;
+  opacity: 0.9;
+}
+
+.ow-tree-service-text {
+  align-self: center;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ow-diff-foot {
+  border-top: 1px solid rgba(127, 127, 127, 0.3);
+  padding: 0.5em 0.75em;
+  max-height: 40%;
+  overflow: auto;
+}
+
+.ow-diff-head {
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+  min-width: 0;
+}
+
+.ow-diff-path {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.92em;
+  font-weight: 600;
+}
+
+.ow-diff-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3em;
+  flex: none;
+  padding: 0 0.45em;
+  border: 1px solid rgba(127, 127, 127, 0.35);
+  border-radius: 999px;
+  font-size: 0.78em;
+  line-height: 1.6;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.ow-diff-chip[data-status="added"] {
+  color: #2e9e5b;
+  border-color: rgba(46, 158, 91, 0.5);
+}
+
+.ow-diff-chip[data-status="modified"] {
+  color: #c98a00;
+  border-color: rgba(201, 138, 0, 0.5);
+}
+
+.ow-diff-chip[data-status="deleted"] {
+  color: #d05050;
+  border-color: rgba(208, 80, 80, 0.5);
+}
+
+.ow-diff {
+  margin: 0.4em 0 0;
+  border: 1px solid rgba(127, 127, 127, 0.25);
+  border-radius: 6px;
+  background: rgba(127, 127, 127, 0.06);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.8em;
+  line-height: 1.45;
+  overflow: auto;
+}
+
+.ow-diff-line {
+  display: block;
+  min-height: 1.45em;
+  padding: 0 0.5em;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.ow-diff-add {
+  color: #2e9e5b;
+  background: rgba(46, 158, 91, 0.12);
+}
+
+.ow-diff-delete {
+  color: #d05050;
+  background: rgba(208, 80, 80, 0.12);
+}
+
+.ow-diff-hunk {
+  color: #c98a00;
+  opacity: 0.9;
+}
+
+.ow-diff-meta {
+  opacity: 0.5;
+}
+
+.ow-diff-context {
+  opacity: 0.85;
+}
+
+.ow-diff-note {
+  margin: 0.25em 0 0;
+  font-size: 0.85em;
+  opacity: 0.65;
+}
+
+.ow-diff-error {
+  margin: 0.25em 0 0;
+  color: #c98a00;
+  font-size: 0.85em;
+}
+`

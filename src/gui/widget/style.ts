@@ -1,0 +1,137 @@
+/** The gap of the docked card and launcher from the window edges; the position clamp shares it. */
+export const DOCK_INSET = 12
+
+/**
+ * The floating widget's CSS. Colors are neutral translucent grays so the card reads under both the light and the
+ * dark theme, and the card's own background is blurred over the app content.
+ */
+export const STYLE = `
+.ow-widget {
+  position: fixed;
+  z-index: 120;
+  display: flex;
+  flex-direction: column;
+  width: 380px;
+  max-width: calc(100vw - ${DOCK_INSET * 2}px);
+  max-height: 60vh;
+  box-sizing: border-box;
+  color: inherit;
+  background: rgba(127, 127, 127, 0.12);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+  border: 1px solid rgba(127, 127, 127, 0.35);
+  border-radius: 12px;
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.28);
+  font-size: 13px;
+  line-height: 1.35;
+  overflow: hidden;
+  pointer-events: auto;
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
+}
+
+.ow-widget * {
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
+}
+
+.ow-widget.ow-dock {
+  left: ${DOCK_INSET}px;
+  bottom: ${DOCK_INSET}px;
+}
+
+.ow-widget-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 6px 8px 12px;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.ow-widget-head-dragging {
+  cursor: grabbing;
+}
+
+.ow-widget-title {
+  flex: none;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.ow-widget-tabs {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 999px;
+  background: rgba(127, 127, 127, 0.14);
+}
+
+.ow-widget-tab {
+  border: 0;
+  border-radius: 999px;
+  padding: 2px 9px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 11px;
+  opacity: 0.7;
+  cursor: pointer;
+}
+
+.ow-widget-tab[data-active="true"] {
+  background: rgba(127, 127, 127, 0.28);
+  opacity: 1;
+}
+
+.ow-widget-spacer {
+  flex: 1;
+}
+
+.ow-widget-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  border-top: 1px solid rgba(127, 127, 127, 0.25);
+}
+
+.ow-widget-state {
+  margin: 0;
+  padding: 12px;
+  opacity: 0.65;
+}
+
+.ow-widget-launcher {
+  position: fixed;
+  z-index: 120;
+  left: ${DOCK_INSET}px;
+  bottom: ${DOCK_INSET}px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 11px;
+  border: 1px solid rgba(127, 127, 127, 0.35);
+  border-radius: 999px;
+  background: rgba(127, 127, 127, 0.16);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+  color: inherit;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.28);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.ow-widget-launcher:hover {
+  background: rgba(127, 127, 127, 0.26);
+}
+
+.ow-widget-count {
+  font-variant-numeric: tabular-nums;
+}
+`
