@@ -1,0 +1,102 @@
+# OpenWibe
+
+A GUI plugin for OpenCode Desktop (OpenCode V2): it shows how many subagents are running across the project and adds a side panel with agents and git views.
+
+OpenWibe is built against the experimental GUI plugin API (`@opencode/plugin/gui`).
+
+## Features
+
+- **Running-subagent counter**, shown in three places:
+  - the session header,
+  - the titlebar (a pill that opens the Agents tab),
+  - the end of the side panel's tab strip.
+
+  The count covers the whole project, not just the current session: it walks the project's root sessions, reads their subagent jobs from the server's synced data, and counts each job once. It updates reactively with the server data; nothing is polled.
+- **Side panel** (`wibe`, right side) with two tabs:
+  - **Agents** — the project's worktrees with their current branches, and running subagents grouped by worktree (activities outside every worktree get a group of their own). Click a subagent to open its session.
+  - **Git** — a worktree selector, a lazy file tree with VCS change markers (added / modified / deleted) and a summary, and a detail view with the selected file's diff.
+- Panel launchers in the panel's "+" menu, and an `Open the OpenWibe panel` command in the command palette.
+- English and Russian UI (i18n `en` / `ru`).
+
+## Requirements
+
+- OpenCode Desktop (OpenCode V2) with a GUI plugin host compatible with `@opencode/plugin` ^2.5.1.
+- [Bun](https://bun.sh) for installing, building and testing.
+
+`effect` is a peer dependency provided by the host. `@opencode/client`, `solid-js`, `vite`, `vite-plugin-solid`, `typescript` and the `@types/*` packages are dev dependencies used to build the plugin.
+
+## Installation
+
+OpenWibe is installed as a local plugin: build it from source, then point the global OpenCode config at the directory.
+
+1. Install dependencies and build the GUI bundle:
+
+   ```sh
+   bun install
+   bun run build
+   ```
+
+   The build output (`dist/`) is not checked in, so this step is required after a fresh checkout.
+
+2. Add the plugin to the global OpenCode config (`~/.config/opencode/opencode.json` or `opencode.jsonc`):
+
+   ```jsonc
+   {
+     "plugins": ["C:/projs/OpenWibe"]
+   }
+   ```
+
+   Use the absolute path of the plugin directory (the one containing `package.json`). OpenCode Desktop reads GUI plugins only from the global config, not from a project config.
+
+## Development
+
+```sh
+bun run dev        # vite build --watch: rebuilds dist on change, so Desktop picks up the new GUI
+bun run typecheck  # tsc --noEmit
+bun run test       # bun test
+bun run build      # one-off build
+```
+
+### Project structure
+
+```
+src/
+  gui.tsx                 plugin entry
+  gui/
+    definition.ts         i18n declarations
+    window.tsx            setup: registers the counter and the panel
+    register-counter.tsx  subagent counter contributions
+    register-panel.tsx    panel, tabs, launchers, palette command
+    counts.ts             subagent aggregation per project and worktree
+    project.ts            project scope of a session
+    subagents.ts          subagent job -> activity
+    worktrees.ts          path normalization and worktree matching
+    git.ts                VCS status aggregation and path helpers
+    components/
+      SubagentBadge.tsx
+    panel/
+      AgentsView.tsx
+      GitView.tsx
+      GitTree.tsx
+      use-worktrees.ts
+      debounce.ts
+      rows.ts
+    i18n/
+      en.ts
+      ru.ts
+```
+
+The build outputs a single CommonJS GUI bundle, `dist/gui-experimental.cjs`, exposed as the `openwibe/gui-experimental` export.
+
+## How it works
+
+- **Data.** Everything comes from the client's reactive server data (`Data`): sessions, jobs, project and worktree information, VCS status and file listings. The views read it through memos, so they update when the server's stores change; there is no polling.
+- **Counter.** `counts.ts` reads the job list of each root session of the project (the list already covers the session's subtree), keeps running subagent jobs that have a child session, counts each job once by its ID, and files it under the most specific worktree containing the child session's directory. The header badge, the tab-strip badge and the titlebar pill all render the same aggregation.
+- **Panel.** `register-panel.tsx` registers a `Panel` in the `side` region (id `wibe`, width 380) with the Agents and Git tabs; on narrow screens the host shows a mobile view with a local tab switcher. Worktree lists are cached per project for 30 seconds and shared between the two tabs; git status requests follow a debounced worktree selection and run only while the tab is visible.
+
+## Limitations
+
+- OpenCode Desktop only: there is no server-side part, CLI or TUI integration.
+- The GUI plugin API is experimental and may change between OpenCode releases; a host update can break the plugin.
+- External behavior (where the slots actually render, how live server data looks) has to be checked manually in the app; the automated tests cover only the pure logic.
+- The UI is available in English and Russian only.
