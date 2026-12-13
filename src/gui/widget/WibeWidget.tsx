@@ -4,10 +4,13 @@ import type { JSX } from "solid-js"
 import { createEffect, createMemo, createSignal, Match, on, onCleanup, Show, Switch } from "solid-js"
 import { SubagentBadge } from "../components/SubagentBadge"
 import { readProjectCounts } from "../counts"
+import { t } from "../copy"
 import { GraphView } from "../graph/GraphView"
 import { AgentsView } from "../panel/AgentsView"
 import { GitView } from "../panel/GitView"
 import { projectSource } from "../project"
+import type { SettingsState } from "../settings/store"
+import { SettingsView } from "../settings/SettingsView"
 import type { PointerSample, Size, WidgetSnap } from "./place"
 import {
   centeredY,
@@ -60,7 +63,10 @@ interface ResizeOrigin {
  * running-subagent count while the card is closed. It docks to the bottom-left corner until the user drags it, and
  * keeps its place, view and state in the plugin's global store.
  */
-export function WibeWidget(props: { widget: Persisted<WidgetState, WidgetState> }): JSX.Element {
+export function WibeWidget(props: {
+  widget: Persisted<WidgetState, WidgetState>
+  settings: Persisted<SettingsState, SettingsState>
+}): JSX.Element {
   const ctx = usePlugin()
   const [element, setElement] = createSignal<HTMLDivElement>()
   const [drag, setDrag] = createSignal<{ x: number; y: number }>()
@@ -92,6 +98,8 @@ export function WibeWidget(props: { widget: Persisted<WidgetState, WidgetState> 
   const tab = () => state().tab
   const width = () => resize()?.width ?? state().width ?? DEFAULT_WIDGET_WIDTH
   const height = () => resize()?.height ?? state().height ?? AUTO_WIDGET_HEIGHT
+  // The blur is on unless the user turned it off: an absent saved value is the default.
+  const blur = () => props.settings.value.blur !== false
   const session = (): MountedSession | undefined => ctx.sessions.current()
 
   // The pill's count covers the whole project, like the titlebar counter; it follows the server's synced data.
@@ -465,12 +473,12 @@ export function WibeWidget(props: { widget: Persisted<WidgetState, WidgetState> 
   return (
     <>
       <Show when={open()}>
-        <div ref={attach} class={cardClass()} style={cardStyle()}>
+        <div ref={attach} class={cardClass()} style={cardStyle()} data-blur={blur() ? "true" : "false"}>
           <header
             class={dragging() ? "ow-widget-head ow-widget-head-dragging" : "ow-widget-head"}
             onPointerDown={onDown}
           >
-            <span class="ow-widget-title">{ctx.t("widget.title")}</span>
+            <span class="ow-widget-title">{t("widget.title")}</span>
             <div class="ow-widget-tabs">
               <button
                 type="button"
@@ -478,7 +486,7 @@ export function WibeWidget(props: { widget: Persisted<WidgetState, WidgetState> 
                 data-active={tab() === "agents" ? "true" : "false"}
                 onClick={() => showTab("agents")}
               >
-                <span class="ow-widget-tab-label">{ctx.t("panel.agents")}</span>
+                <span class="ow-widget-tab-label">{t("panel.agents")}</span>
                 <SubagentBadge count={total()} compact />
               </button>
               <button
@@ -487,7 +495,7 @@ export function WibeWidget(props: { widget: Persisted<WidgetState, WidgetState> 
                 data-active={tab() === "git" ? "true" : "false"}
                 onClick={() => showTab("git")}
               >
-                <span class="ow-widget-tab-label">{ctx.t("panel.git")}</span>
+                <span class="ow-widget-tab-label">{t("panel.git")}</span>
               </button>
               <button
                 type="button"
@@ -495,21 +503,29 @@ export function WibeWidget(props: { widget: Persisted<WidgetState, WidgetState> 
                 data-active={tab() === "graph" ? "true" : "false"}
                 onClick={() => showTab("graph")}
               >
-                <span class="ow-widget-tab-label">{ctx.t("panel.graph")}</span>
+                <span class="ow-widget-tab-label">{t("panel.graph")}</span>
+              </button>
+              <button
+                type="button"
+                class="ow-widget-tab"
+                data-active={tab() === "settings" ? "true" : "false"}
+                onClick={() => showTab("settings")}
+              >
+                <span class="ow-widget-tab-label">{t("panel.settings")}</span>
               </button>
             </div>
             <span class="ow-widget-spacer" />
             <span class="ow-widget-actions">
               <ctx.ui.IconButton
                 icon={collapsed() ? "expand" : "collapse"}
-                label={ctx.t(collapsed() ? "widget.expand" : "widget.collapse")}
+                label={t(collapsed() ? "widget.expand" : "widget.collapse")}
                 size="small"
                 variant="ghost"
                 onClick={toggleCollapsed}
               />
               <ctx.ui.IconButton
                 icon="close"
-                label={ctx.t("widget.close")}
+                label={t("widget.close")}
                 size="small"
                 variant="ghost"
                 onClick={close}
@@ -518,21 +534,30 @@ export function WibeWidget(props: { widget: Persisted<WidgetState, WidgetState> 
           </header>
           <Show when={!collapsed()}>
             <div class="ow-widget-body">
-              <Show when={session()} keyed fallback={<p class="ow-widget-state">{ctx.t("widget.noSession")}</p>}>
-                {(current) => (
-                  <Switch>
-                    <Match when={tab() === "git"}>
-                      <GitView session={current} />
-                    </Match>
-                    <Match when={tab() === "graph"}>
-                      <GraphView session={current} />
-                    </Match>
-                    <Match when={tab() === "agents"}>
-                      <AgentsView session={current} />
-                    </Match>
-                  </Switch>
-                )}
-              </Show>
+              <Switch fallback={<p class="ow-widget-state">{t("widget.noSession")}</p>}>
+                <Match when={tab() === "settings"}>
+                  <SettingsView
+                    settings={props.settings}
+                    widget={props.widget}
+                    hostLocale={ctx.locale.locale()}
+                  />
+                </Match>
+                <Match when={session()} keyed>
+                  {(current) => (
+                    <Switch>
+                      <Match when={tab() === "git"}>
+                        <GitView session={current} />
+                      </Match>
+                      <Match when={tab() === "graph"}>
+                        <GraphView session={current} />
+                      </Match>
+                      <Match when={tab() === "agents"}>
+                        <AgentsView session={current} />
+                      </Match>
+                    </Switch>
+                  )}
+                </Match>
+              </Switch>
             </div>
             <div class="ow-widget-resize" onPointerDown={onResizeDown} />
           </Show>
@@ -542,8 +567,9 @@ export function WibeWidget(props: { widget: Persisted<WidgetState, WidgetState> 
         <button
           type="button"
           class="ow-widget-launcher"
-          title={ctx.t("widget.open")}
-          aria-label={ctx.t("widget.open")}
+          data-blur={blur() ? "true" : "false"}
+          title={t("widget.open")}
+          aria-label={t("widget.open")}
           onClick={openWidget}
         >
           <ctx.ui.Icon name="fork" size="small" />

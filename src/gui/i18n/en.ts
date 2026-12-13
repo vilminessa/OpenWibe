@@ -8,6 +8,7 @@ export const en = {
   "panel.agents": "Agents",
   "panel.git": "Git",
   "panel.graph": "Graph",
+  "panel.settings": "Settings",
   "panel.loading": "Loading…",
   "panel.noWorktrees": "No worktrees",
   "panel.outside": "Outside worktrees",
@@ -48,6 +49,15 @@ export const en = {
   "widget.noSession": "Open a session to see agents and git",
   "widget.loading": "Loading the session screen…",
   "command.toggleWidget": "Toggle the OpenWibe widget",
+  "settings.title": "Widget settings",
+  "settings.description": "Language and layout of the floating OpenWibe widget.",
+  "settings.language": "Language",
+  "settings.system": "System",
+  "settings.blur": "Background blur",
+  "settings.blurHint": "Turn it off if dragging the widget lags.",
+  "settings.reset": "Reset widget layout",
+  "settings.resetHint": "Returns the card to the dock with its default size.",
+  "settings.hostLocale": "App language: {{locale}}",
 } as const
 
 /** Every key the English catalog defines; other locales provide the same set. */

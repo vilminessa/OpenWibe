@@ -2,6 +2,7 @@ import type { MountedSession } from "@opencode/plugin/gui"
 import { usePlugin } from "@opencode/plugin/gui"
 import type { JSX } from "solid-js"
 import { createEffect, createMemo, createSignal, For, Index, on, onCleanup, Show } from "solid-js"
+import { t } from "../copy"
 import { errorMessage } from "../panel/rows"
 import { useOptionalPanel } from "../panel/use-panel"
 import type { GraphCommit } from "./contract"
@@ -272,27 +273,27 @@ export function GraphView(props: { session: MountedSession }): JSX.Element {
       <header class="ow-graph-head">
         <div class="ow-graph-switch">
           <button type="button" data-active={all() ? "true" : "false"} onClick={() => choose(true)}>
-            {ctx.t("graph.all")}
+            {t("graph.all")}
           </button>
           <button type="button" data-active={!all() ? "true" : "false"} onClick={() => choose(false)}>
-            {ctx.t("graph.current")}
+            {t("graph.current")}
           </button>
         </div>
         <span class="ow-graph-count">{commits().length}</span>
         <Show when={loading()}>
-          <span class="ow-graph-state">{ctx.t("graph.loading")}</span>
+          <span class="ow-graph-state">{t("graph.loading")}</span>
         </Show>
       </header>
       <div class="ow-graph-list">
         <Show when={error()}>
           {(message) => (
             <p class="ow-graph-state ow-graph-state-error">
-              {ctx.t("graph.error")}: {message()}
+              {t("graph.error")}: {message()}
             </p>
           )}
         </Show>
         <Show when={error() === undefined && loaded() && !loading() && commits().length === 0}>
-          <p class="ow-graph-state">{ctx.t("graph.empty")}</p>
+          <p class="ow-graph-state">{t("graph.empty")}</p>
         </Show>
         <Index each={graph().rows}>
           {(row, index) => (
@@ -307,7 +308,7 @@ export function GraphView(props: { session: MountedSession }): JSX.Element {
         </Index>
         <Show when={hasMore() && !loading()}>
           <button type="button" class="ow-graph-more" onClick={() => load(false)}>
-            {ctx.t("graph.loadMore")}
+            {t("graph.loadMore")}
           </button>
         </Show>
       </div>

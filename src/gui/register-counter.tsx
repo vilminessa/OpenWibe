@@ -1,8 +1,9 @@
 import type { MountedSession, SetupContext } from "@opencode/plugin/gui"
-import { Slot, Style, TitlebarItem, usePlugin } from "@opencode/plugin/gui"
+import { Slot, Style, TitlebarItem } from "@opencode/plugin/gui"
 import type { JSX } from "solid-js"
 import { Show } from "solid-js"
 import { SubagentBadge } from "./components/SubagentBadge"
+import { plural, t } from "./copy"
 import { emptyProjectCounts, projectCounts, readProjectCounts } from "./counts"
 import type { definition } from "./definition"
 import { projectSource } from "./project"
@@ -35,15 +36,14 @@ function SessionSubagentBadge(props: {
   compact?: boolean
   active?: boolean
 }): JSX.Element {
-  const ctx = usePlugin()
   const all = projectCounts(() => props.session.server.data, () => projectSource(props.session))
   const counts = () => (props.active === false ? emptyProjectCounts() : all())
   return (
     <Show when={counts().total > 0}>
-      <span class="ow-subagent-summary" title={ctx.plural("subagents.running", counts().total)}>
+      <span class="ow-subagent-summary" title={plural("subagents.running", counts().total)}>
         <SubagentBadge count={counts().total} compact={props.compact} />
         <Show when={props.compact !== true}>
-          <span class="ow-subagent-summary-label">{ctx.t("panel.agents")}</span>
+          <span class="ow-subagent-summary-label">{t("panel.agents")}</span>
         </Show>
       </span>
     </Show>
@@ -74,7 +74,7 @@ export function registerCounter(ctx: SetupContext<typeof definition>): void {
     return {
       id: "subagents",
       label: String(total),
-      title: ctx.plural("subagents.running", total),
+      title: plural("subagents.running", total),
       icon: "fork",
       pressed: widgetStore(ctx).value.open,
       run: () => toggleWidget(ctx),

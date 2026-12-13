@@ -4,6 +4,7 @@ import type { JSX } from "solid-js"
 import { createEffect, createMemo, For, Show } from "solid-js"
 import { createStore } from "solid-js/store"
 import { SubagentBadge } from "../components/SubagentBadge"
+import { plural, t } from "../copy"
 import type { CountsProject, ProjectCounts } from "../counts"
 import {
   emptyGlobalCounts,
@@ -53,14 +54,14 @@ interface ProjectRow {
  * The trigger of the agents tab: its title and the project's running-subagent badge. It reads the routed session
  * where it renders, so a session switch updates the count without a remount.
  */
-export function AgentsTabLabel(props: { ctx: Context; session: MountedSession }): JSX.Element {
+export function AgentsTabLabel(props: { session: MountedSession }): JSX.Element {
   return (
     <Show when={props.session} keyed>
       {(session) => {
         const counts = () => readProjectCounts(session.server.data, projectSource(session))
         return (
           <span style="display:inline-flex;align-items:center;gap:0.35em">
-            <span>{props.ctx.t("panel.agents")}</span>
+            <span>{t("panel.agents")}</span>
             <SubagentBadge count={counts().total} compact />
           </span>
         )
@@ -79,7 +80,6 @@ function openActivity(ctx: Context, session: MountedSession, activity: SubagentA
  * outside them). A click on a header folds it, and a click on an agent opens its session.
  */
 export function AgentsView(props: { session: MountedSession }): JSX.Element {
-  const ctx = usePlugin()
   const panel = useOptionalPanel()
   // Outside a panel, such as in the floating widget, the view is shown whenever it renders. A hidden panel
   // aggregates nothing: the counts are read only while visible, and the memos recompute them when it shows again.
@@ -239,19 +239,19 @@ export function AgentsView(props: { session: MountedSession }): JSX.Element {
         <span aria-hidden="true" style="font-size:1.1em">
           ●
         </span>
-        <span title={ctx.plural("subagents.running", total())} style="font-size:1.7em;font-weight:700;line-height:1">
+        <span title={plural("subagents.running", total())} style="font-size:1.7em;font-weight:700;line-height:1">
           {total()}
         </span>
-        <span style={muted}>{ctx.t("panel.agents")}</span>
+        <span style={muted}>{t("panel.agents")}</span>
         <Show when={loading()}>
-          <span style={muted}>{ctx.t("panel.loading")}</span>
+          <span style={muted}>{t("panel.loading")}</span>
         </Show>
       </header>
 
       <StatsStrip session={props.session} agents={total()} />
 
       <Show when={!loading() && total() === 0}>
-        <p style={`margin:0;${muted}`}>{ctx.t("noAgents")}</p>
+        <p style={`margin:0;${muted}`}>{t("noAgents")}</p>
       </Show>
 
       <ul style="list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:0.6em">
@@ -297,7 +297,6 @@ function ProjectSection(props: {
   worktreeCollapsed: (key: string) => boolean
   onToggleWorktree: (key: string) => void
 }): JSX.Element {
-  const ctx = usePlugin()
   const root = () => props.row.path ?? ""
   // Outside agents are keyed by the project's root, so two projects fold independently.
   const outsideKey = () => `${normalizePath(root())}\n${OUTSIDE_WORKTREE}`
@@ -392,7 +391,7 @@ function ProjectSection(props: {
               <span aria-hidden="true" style={muted}>
                 ▣
               </span>
-              <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{ctx.t("shells.label")}</span>
+              <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{t("shells.label")}</span>
               <span style={`${muted};margin-left:auto;flex:none`}>[● {props.row.shells.length}]</span>
             </button>
             <Show when={!props.shellsCollapsed}>
@@ -410,7 +409,6 @@ function ProjectSection(props: {
  * rest folded into a count after a few rows.
  */
 function ShellList(props: { shells: readonly ShellActivity[] }): JSX.Element {
-  const ctx = usePlugin()
   // The view's clock ticks only while the panel is visible and something runs, so a hidden panel holds no timer.
   const now = useNow(() => props.shells.length)
   return (
@@ -421,9 +419,9 @@ function ShellList(props: { shells: readonly ShellActivity[] }): JSX.Element {
             <span aria-hidden="true" style={muted}>
               ▣
             </span>
-            <span class="ow-work-command">{ctx.t("shells.row")}</span>
+            <span class="ow-work-command">{t("shells.row")}</span>
             <Show when={shell.started}>
-              {(started) => <span class="ow-elapsed">{formatDuration(now() - started(), durationLabels(ctx))}</span>}
+              {(started) => <span class="ow-elapsed">{formatDuration(now() - started(), durationLabels())}</span>}
             </Show>
           </div>
         )}
@@ -447,13 +445,12 @@ function AgentGroup(props: {
   collapsed: boolean
   onToggle: () => void
 }): JSX.Element {
-  const ctx = usePlugin()
   const branch = () =>
     props.directory === undefined
       ? undefined
       : props.session.server.data.location.vcs.info({ directory: props.directory })?.branch.current
   const title = () =>
-    props.directory === undefined ? ctx.t("panel.outside") : worktreeLabel(props.root, props.directory)
+    props.directory === undefined ? t("panel.outside") : worktreeLabel(props.root, props.directory)
   return (
     <section style="display:flex;flex-direction:column;gap:0.2em">
       <button type="button" onClick={props.onToggle} title={props.directory} style={`${headerButton};font-weight:600`}>
@@ -511,7 +508,7 @@ function ActivityList(props: {
                   </Show>
                   <Show when={activity().started}>
                     {(started) => (
-                      <span class="ow-elapsed">· {formatDuration(now() - started(), durationLabels(ctx))}</span>
+                      <span class="ow-elapsed">· {formatDuration(now() - started(), durationLabels())}</span>
                     )}
                   </Show>
                   <Show when={activityLabel(props.root, activity())}>

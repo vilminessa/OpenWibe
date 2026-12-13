@@ -2,6 +2,7 @@ import type { MountedSession } from "@opencode/plugin/gui"
 import { createKeyed, createLatest, usePlugin } from "@opencode/plugin/gui"
 import type { JSX } from "solid-js"
 import { createMemo, createSignal, For, Match, onCleanup, Show, Switch } from "solid-js"
+import { t } from "../copy"
 import type { FileChange } from "../git"
 import { aggregate, relativePath, statusMap } from "../git"
 import { isPathInside, matchWorktree, normalizePath } from "../worktrees"
@@ -234,12 +235,12 @@ export function GitView(props: { session: MountedSession }): JSX.Element {
             )}
           </Show>
           <Show when={source.loading() || statuses.loading}>
-            <span style={muted}>{ctx.t("panel.loading")}</span>
+            <span style={muted}>{t("panel.loading")}</span>
           </Show>
           <span style="margin-left:auto">
             <ctx.ui.IconButton
               icon="refresh"
-              label={ctx.t("panel.refresh")}
+              label={t("panel.refresh")}
               size="small"
               variant="ghost"
               onClick={refreshAll}
@@ -267,7 +268,7 @@ export function GitView(props: { session: MountedSession }): JSX.Element {
         <Show when={source.error()}>
           {(error) => (
             <p style="margin:0;color:#c98a00;font-size:0.85em">
-              {ctx.t("panel.worktreesError")}: {errorMessage(error())}
+              {t("panel.worktreesError")}: {errorMessage(error())}
             </p>
           )}
         </Show>
@@ -301,17 +302,17 @@ export function GitView(props: { session: MountedSession }): JSX.Element {
           <TreeServiceRow
             guides={[]}
             last={false}
-            text={`${ctx.t("panel.statusError")}: ${errorMessage(statuses.error)} (${ctx.t("panel.retry")})`}
+            text={`${t("panel.statusError")}: ${errorMessage(statuses.error)} (${t("panel.retry")})`}
             error
             onClick={retryStatuses}
           />
         </Show>
         <Switch>
           <Match when={!failed() && statusResult() === undefined && waiting()}>
-            <p style={`margin:0;${muted}`}>{ctx.t("panel.loading")}</p>
+            <p style={`margin:0;${muted}`}>{t("panel.loading")}</p>
           </Match>
           <Match when={!failed() && !waiting() && changes().size === 0}>
-            <p style={`margin:0;${muted}`}>{ctx.t("noChanges")}</p>
+            <p style={`margin:0;${muted}`}>{t("noChanges")}</p>
           </Match>
         </Switch>
         <GitTree
@@ -345,7 +346,7 @@ export function GitView(props: { session: MountedSession }): JSX.Element {
                 </Show>
                 <ctx.ui.IconButton
                   icon="close"
-                  label={ctx.t("panel.closeDiff")}
+                  label={t("panel.closeDiff")}
                   size="small"
                   variant="ghost"
                   onClick={() => setSelectedFile(undefined)}
@@ -364,10 +365,10 @@ export function GitView(props: { session: MountedSession }): JSX.Element {
                 )}
               </Show>
               <Show when={shownDiff() === undefined && diff.loading}>
-                <p class="ow-diff-note">{ctx.t("panel.loading")}</p>
+                <p class="ow-diff-note">{t("panel.loading")}</p>
               </Show>
               <Show when={shownDiff() === undefined && !diff.loading && diff.error === undefined}>
-                <p class="ow-diff-note">{ctx.t("panel.diffUnavailable")}</p>
+                <p class="ow-diff-note">{t("panel.diffUnavailable")}</p>
               </Show>
             </footer>
           )

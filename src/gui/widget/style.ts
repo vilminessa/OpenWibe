@@ -2,8 +2,9 @@
 export const DOCK_INSET = 12
 
 /**
- * The floating widget's CSS. Colors are neutral translucent grays so the card reads under both the light and the
- * dark theme, and the card's own background is blurred over the app content.
+ * The floating widget's CSS. The card sits on the app's own background token, so it reads under both the light and
+ * the dark theme. The backdrop blur is a setting: it re-blurs everything underneath on every drag, resize and
+ * content update, which is the expensive part, so it can be turned off (`data-blur="false"`) to keep the card opaque.
  */
 export const STYLE = `
 .ow-widget {
@@ -16,12 +17,10 @@ export const STYLE = `
   max-height: 60vh;
   box-sizing: border-box;
   color: inherit;
-  background: rgba(127, 127, 127, 0.12);
-  -webkit-backdrop-filter: blur(16px);
-  backdrop-filter: blur(16px);
+  background: var(--v2-background-bg-base, var(--background-base, light-dark(rgba(255, 255, 255, 0.97), rgba(22, 22, 22, 0.97))));
   border: 1px solid rgba(127, 127, 127, 0.35);
   border-radius: 12px;
-  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.28);
+  box-shadow: var(--v2-elevation-floating, 0 8px 24px rgba(0, 0, 0, 0.22));
   font-size: 13px;
   line-height: 1.35;
   overflow: hidden;
@@ -33,6 +32,19 @@ export const STYLE = `
 .ow-widget * {
   -webkit-app-region: no-drag;
   app-region: no-drag;
+}
+
+/* The blur setting: on, the card turns translucent and blurs the app content under it. Off, or with no attribute
+   (an older host), the base rule keeps it opaque. */
+.ow-widget[data-blur="true"] {
+  background: color-mix(
+    in srgb,
+    var(--v2-background-bg-base, var(--background-base, light-dark(rgba(255, 255, 255, 0.97), rgba(22, 22, 22, 0.97))))
+      72%,
+    transparent
+  );
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
 }
 
 .ow-widget.ow-dock {
@@ -135,6 +147,7 @@ export const STYLE = `
 .ow-widget-tabs {
   display: inline-flex;
   flex: 1 1 auto;
+  justify-content: center;
   gap: 2px;
   min-width: 0;
   overflow: hidden;
@@ -179,7 +192,7 @@ export const STYLE = `
 }
 
 .ow-widget-spacer {
-  flex: 1 1 0;
+  flex: 0 1 0;
   min-width: 0;
 }
 
@@ -237,19 +250,37 @@ export const STYLE = `
   padding: 6px 11px;
   border: 1px solid rgba(127, 127, 127, 0.35);
   border-radius: 999px;
-  background: rgba(127, 127, 127, 0.16);
-  -webkit-backdrop-filter: blur(16px);
-  backdrop-filter: blur(16px);
+  background: var(--v2-background-bg-base, var(--background-base, light-dark(rgba(255, 255, 255, 0.97), rgba(22, 22, 22, 0.97))));
   color: inherit;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.28);
+  box-shadow: var(--v2-elevation-floating, 0 6px 18px rgba(0, 0, 0, 0.22));
   font: inherit;
   font-size: 11px;
   cursor: pointer;
   pointer-events: auto;
 }
 
+.ow-widget-launcher[data-blur="true"] {
+  background: color-mix(
+    in srgb,
+    var(--v2-background-bg-base, var(--background-base, light-dark(rgba(255, 255, 255, 0.97), rgba(22, 22, 22, 0.97))))
+      72%,
+    transparent
+  );
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+}
+
 .ow-widget-launcher:hover {
-  background: rgba(127, 127, 127, 0.26);
+  background: var(--v2-background-bg-layer-02, var(--background-weak, rgba(127, 127, 127, 0.26)));
+}
+
+/* Hovering a blurred pill keeps the glass instead of swapping in the opaque hover token. */
+.ow-widget-launcher[data-blur="true"]:hover {
+  background: color-mix(
+    in srgb,
+    var(--v2-background-bg-layer-02, var(--background-weak, rgba(127, 127, 127, 0.26))) 82%,
+    transparent
+  );
 }
 
 .ow-widget-count {

@@ -2,6 +2,7 @@ import type { Context, MountedSession, PanelTab } from "@opencode/plugin/gui"
 import { Command, MenuItem, Panel, Style } from "@opencode/plugin/gui"
 import type { JSX } from "solid-js"
 import { createSignal, Match, Show, Switch } from "solid-js"
+import { t } from "./copy"
 import { readProjectCounts } from "./counts"
 import { GRAPH_STYLE } from "./graph/graph-style"
 import { GraphView } from "./graph/GraphView"
@@ -26,7 +27,7 @@ function openPanel(ctx: Context, tab: string): void {
  * The narrow-screen view of the panel: one view for the whole panel, with a small switcher between the agents, git
  * and graph tabs. The host passes a tab with the panel's id here, so the views are chosen locally.
  */
-function MobilePanel(props: { ctx: Context; session: MountedSession }): JSX.Element {
+function MobilePanel(props: { session: MountedSession }): JSX.Element {
   const [tab, setTab] = createSignal(AGENTS)
   const chip = (id: string): string =>
     `padding:0.15em 0.6em;border:1px solid ${
@@ -38,13 +39,13 @@ function MobilePanel(props: { ctx: Context; session: MountedSession }): JSX.Elem
     <div style="display:flex;flex-direction:column;height:100%;min-height:0">
       <div style="display:flex;flex-wrap:wrap;gap:0.25em;min-width:0;padding:0.5em 0.75em 0">
         <button type="button" onClick={() => setTab(AGENTS)} style={chip(AGENTS)}>
-          {props.ctx.t("panel.agents")}
+          {t("panel.agents")}
         </button>
         <button type="button" onClick={() => setTab(GIT)} style={chip(GIT)}>
-          {props.ctx.t("panel.git")}
+          {t("panel.git")}
         </button>
         <button type="button" onClick={() => setTab(GRAPH)} style={chip(GRAPH)}>
-          {props.ctx.t("panel.graph")}
+          {t("panel.graph")}
         </button>
       </div>
       <div style="flex:1;min-height:0;display:flex;flex-direction:column">
@@ -76,25 +77,25 @@ export function registerPanel(ctx: Context): void {
     [AGENTS]: {
       id: AGENTS,
       get title() {
-        return ctx.t("panel.agents")
+        return t("panel.agents")
       },
-      label: (state) => <AgentsTabLabel ctx={ctx} session={state.session} />,
+      label: (state) => <AgentsTabLabel session={state.session} />,
       closable: "hover",
     },
     [GIT]: {
       id: GIT,
       get title() {
-        return ctx.t("panel.git")
+        return t("panel.git")
       },
-      label: () => <span>{ctx.t("panel.git")}</span>,
+      label: () => <span>{t("panel.git")}</span>,
       closable: "hover",
     },
     [GRAPH]: {
       id: GRAPH,
       get title() {
-        return ctx.t("panel.graph")
+        return t("panel.graph")
       },
-      label: () => <span>{ctx.t("panel.graph")}</span>,
+      label: () => <span>{t("panel.graph")}</span>,
       closable: "hover",
     },
   }
@@ -105,7 +106,7 @@ export function registerPanel(ctx: Context): void {
     width: 380,
     mobile: {
       get title() {
-        return ctx.t("panel.title")
+        return t("panel.title")
       },
       order: 0,
       kind: "tab",
@@ -116,7 +117,7 @@ export function registerPanel(ctx: Context): void {
       <Switch>
         <Match when={props.tab.id === PANEL}>
           <Show when={props.session} keyed>
-            {(session) => <MobilePanel ctx={ctx} session={session} />}
+            {(session) => <MobilePanel session={session} />}
           </Show>
         </Match>
         <Match when={props.tab.id === AGENTS}>
@@ -145,7 +146,7 @@ export function registerPanel(ctx: Context): void {
     return {
       menu: "session.panel",
       id: AGENTS,
-      title: ctx.t("panel.agents"),
+      title: t("panel.agents"),
       icon: "fork",
       description: total > 0 ? String(total) : undefined,
       opened: ctx.layout.state(`${ctx.id}:${AGENTS}`, session) !== "closed",
@@ -159,7 +160,7 @@ export function registerPanel(ctx: Context): void {
     return {
       menu: "session.panel",
       id: GIT,
-      title: ctx.t("panel.git"),
+      title: t("panel.git"),
       icon: "branch",
       opened: ctx.layout.state(`${ctx.id}:${GIT}`, session) !== "closed",
       run: () => openPanel(ctx, GIT),
@@ -172,7 +173,7 @@ export function registerPanel(ctx: Context): void {
     return {
       menu: "session.panel",
       id: GRAPH,
-      title: ctx.t("panel.graph"),
+      title: t("panel.graph"),
       icon: "branch-out",
       opened: ctx.layout.state(`${ctx.id}:${GRAPH}`, session) !== "closed",
       run: () => openPanel(ctx, GRAPH),
@@ -181,7 +182,7 @@ export function registerPanel(ctx: Context): void {
 
   ctx.add(Command, () => ({
     id: "open-panel",
-    title: ctx.t("command.openPanel"),
+    title: t("command.openPanel"),
     run: () => openPanel(ctx, AGENTS),
   }))
 }

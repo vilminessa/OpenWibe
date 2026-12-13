@@ -1,7 +1,8 @@
-import type { Context, MountedSession } from "@opencode/plugin/gui"
+import type { MountedSession } from "@opencode/plugin/gui"
 import { usePlugin } from "@opencode/plugin/gui"
 import type { JSX } from "solid-js"
 import { createMemo, Show } from "solid-js"
+import { plural, t } from "../copy"
 import { useOptionalPanel } from "../panel/use-panel"
 import { useNow } from "./clock"
 import type { DurationLabels } from "./format"
@@ -10,14 +11,14 @@ import { readShellStats, readTokenStats } from "./read"
 import type { ShellActivity } from "./shells"
 import { EMPTY_TOKENS, totalTokens } from "./tokens"
 
-/** The duration unit names of the interface language. */
-export function durationLabels(ctx: Context): DurationLabels {
+/** The duration unit names of the plugin's interface language. */
+export function durationLabels(): DurationLabels {
   return {
-    d: ctx.t("duration.d"),
-    h: ctx.t("duration.h"),
-    m: ctx.t("duration.m"),
-    s: ctx.t("duration.s"),
-    separator: ctx.t("duration.separator"),
+    d: t("duration.d"),
+    h: t("duration.h"),
+    m: t("duration.m"),
+    s: t("duration.s"),
+    separator: t("duration.separator"),
   }
 }
 
@@ -67,50 +68,50 @@ export function StatsStrip(props: { session: MountedSession; agents: number }): 
   const tokenTitle = (): string => {
     const tokens = tokenStats().tokens
     return [
-      `${ctx.t("tokens.input")}: ${formatTokens(tokens.input, locale())}`,
-      `${ctx.t("tokens.output")}: ${formatTokens(tokens.output, locale())}`,
-      `${ctx.t("tokens.reasoning")}: ${formatTokens(tokens.reasoning, locale())}`,
-      `${ctx.t("tokens.cacheRead")}: ${formatTokens(tokens.cache.read, locale())}`,
-      `${ctx.t("tokens.cacheWrite")}: ${formatTokens(tokens.cache.write, locale())}`,
+      `${t("tokens.input")}: ${formatTokens(tokens.input, locale())}`,
+      `${t("tokens.output")}: ${formatTokens(tokens.output, locale())}`,
+      `${t("tokens.reasoning")}: ${formatTokens(tokens.reasoning, locale())}`,
+      `${t("tokens.cacheRead")}: ${formatTokens(tokens.cache.read, locale())}`,
+      `${t("tokens.cacheWrite")}: ${formatTokens(tokens.cache.write, locale())}`,
     ].join(" · ")
   }
 
   return (
     <div class="ow-stats">
-      <span class="ow-stat" title={ctx.plural("subagents.running", props.agents)}>
+      <span class="ow-stat" title={plural("subagents.running", props.agents)}>
         <span class="ow-stat-value">● {props.agents}</span>
-        <span class="ow-stat-label">{ctx.t("panel.agents")}</span>
+        <span class="ow-stat-label">{t("panel.agents")}</span>
       </span>
       <Show when={hasJobs()}>
         <span class="ow-stat">
           <span class="ow-stat-value">▣ {running()}</span>
-          <span class="ow-stat-label">{ctx.t("shells.label")}</span>
+          <span class="ow-stat-label">{t("shells.label")}</span>
         </span>
       </Show>
       <span class="ow-stat" title={tokenTitle()}>
         <span class="ow-stat-value">⇅ {formatTokens(totalTokens(tokenStats().tokens), locale())}</span>
-        <span class="ow-stat-label">{ctx.t("stats.tokens")}</span>
+        <span class="ow-stat-label">{t("stats.tokens")}</span>
       </span>
       <span class="ow-stat">
         <span class="ow-stat-value">{formatUSD(tokenStats().cost, locale())}</span>
-        <span class="ow-stat-label">{ctx.t("stats.cost")}</span>
+        <span class="ow-stat-label">{t("stats.cost")}</span>
       </span>
       <Show when={longest()}>
         {(started) => (
           <span class="ow-stat">
             <span class="ow-stat-value">
               <span aria-hidden="true">⏱</span>
-              <span class="ow-elapsed">{formatDuration(now() - started(), durationLabels(ctx))}</span>
+              <span class="ow-elapsed">{formatDuration(now() - started(), durationLabels())}</span>
             </span>
-            <span class="ow-stat-label">{ctx.t("stats.longest")}</span>
+            <span class="ow-stat-label">{t("stats.longest")}</span>
           </span>
         )}
       </Show>
       <Show when={hasJobs() && props.session.pending && !shellState().error}>
-        <span class="ow-stats-muted">{ctx.t("shells.loading")}</span>
+        <span class="ow-stats-muted">{t("shells.loading")}</span>
       </Show>
       <Show when={shellState().error}>
-        <span class="ow-stats-muted">{ctx.t("shells.error")}</span>
+        <span class="ow-stats-muted">{t("shells.error")}</span>
       </Show>
     </div>
   )

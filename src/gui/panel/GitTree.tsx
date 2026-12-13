@@ -4,6 +4,7 @@ import { createKeyed, usePlugin } from "@opencode/plugin/gui"
 import type { JSX } from "solid-js"
 import { createEffect, createMemo, Index, on, onCleanup, Show } from "solid-js"
 import { createStore } from "solid-js/store"
+import { t } from "../copy"
 import type { FileChange } from "../git"
 import { normalizePath } from "../worktrees"
 import { AnimatedChange } from "./AnimatedChange"
@@ -269,7 +270,7 @@ function ApiTree(props: GitTreeProps): JSX.Element {
           <TreeServiceRow
             guides={[]}
             last
-            text={`${error()} (${ctx.t("panel.retry")})`}
+            text={`${error()} (${t("panel.retry")})`}
             error
             onClick={() => load("")}
           />
