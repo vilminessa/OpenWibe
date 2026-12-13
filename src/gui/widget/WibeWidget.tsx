@@ -8,8 +8,18 @@ import { GraphView } from "../graph/GraphView"
 import { AgentsView } from "../panel/AgentsView"
 import { GitView } from "../panel/GitView"
 import { projectSource } from "../project"
-import type { Size, WidgetSnap } from "./place"
-import { clampPosition, clampSize, magnetX, snappedX } from "./place"
+import type { PointerSample, Size, WidgetSnap } from "./place"
+import {
+  centeredY,
+  clampPosition,
+  clampSize,
+  magnetX,
+  snappedX,
+  snapThreshold,
+  throwSide,
+  VELOCITY_SAMPLES,
+  velocityX,
+} from "./place"
 import type { WidgetState, WidgetTab } from "./store"
 import { AUTO_WIDGET_HEIGHT, DEFAULT_WIDGET_WIDTH } from "./store"
 import { DOCK_INSET } from "./style"
@@ -17,11 +27,8 @@ import { DOCK_INSET } from "./style"
 /** Gap kept between the card and the window edges, matching the docked inset. */
 const MARGIN = DOCK_INSET
 
-/** How close a dragged edge must come to a margin before the magnet pulls it in. */
-const MAGNET_DISTANCE = 36
-
-/** How long the snap class stays; the CSS transition is a little shorter, so it always finishes first. */
-const SNAP_ANIMATION_MS = 280
+/** How long the landing class stays: the jelly animation runs 480ms, the position transition is shorter. */
+const SNAP_ANIMATION_MS = 500
 
 /** The smallest the card may be resized to: below it the views stop being usable. */
 const MIN_WIDTH = 280
@@ -71,6 +78,13 @@ export function WibeWidget(props: { widget: Persisted<WidgetState, WidgetState> 
   let observer: ResizeObserver | undefined
   let frame: number | undefined
   let snapTimer: number | undefined
+  // The last pointer samples of the drag: their displacement over time is the speed of the release.
+  const samples: PointerSample[] = []
+
+  const rememberPointer = (x: number) => {
+    samples.push({ x, time: performance.now() })
+    if (samples.length > VELOCITY_SAMPLES) samples.shift()
+  }
 
   const state = () => props.widget.value
   const open = () => state().open
@@ -173,6 +187,7 @@ export function WibeWidget(props: { widget: Persisted<WidgetState, WidgetState> 
       endDrag()
       return
     }
+    rememberPointer(event.clientX)
     const dx = event.clientX - origin.px
     const dy = event.clientY - origin.py
     if (dx !== 0 || dy !== 0) moved = true
@@ -184,7 +199,8 @@ export function WibeWidget(props: { widget: Persisted<WidgetState, WidgetState> 
       MARGIN,
     )
     // Near an edge the card is pulled toward it, so where it shows is where it would land on release.
-    setDrag({ x: magnetX(free.x, origin.width, window.innerWidth, MARGIN, MAGNET_DISTANCE).x, y: free.y })
+    const threshold = snapThreshold(window.innerWidth)
+    setDrag({ x: magnetX(free.x, origin.width, window.innerWidth, MARGIN, threshold).x, y: free.y })
   }
 
   const endDrag = () => {
@@ -203,15 +219,26 @@ export function WibeWidget(props: { widget: Persisted<WidgetState, WidgetState> 
     const next = drag()
     // A press without movement is a click on the header, not a new place for the card.
     if (!moved || next === undefined) {
+      samples.length = 0
       setDrag(undefined)
       return
     }
-    const magnet = magnetX(next.x, start.width, window.innerWidth, MARGIN, MAGNET_DISTANCE)
-    const side = magnet.snap
+    // A final sample at the release time: a pause before letting go counts against the throw instead of leaving
+    // the speed of the last move standing.
+    const last = samples[samples.length - 1]
+    if (last !== undefined) rememberPointer(last.x)
+    const vx = velocityX(samples)
+    samples.length = 0
+    // A fast throw picks its edge by direction alone; a slow release falls back to the edge magnet.
+    const thrown = throwSide(vx)
+    const side =
+      thrown ?? magnetX(next.x, start.width, window.innerWidth, MARGIN, snapThreshold(window.innerWidth)).snap
+    // A thrown card lands centered vertically; a magnetized one keeps the height it was released at.
+    const y = thrown === undefined ? next.y : centeredY(start.height, window.innerHeight, MARGIN)
     // The store is written before the drag is dropped: a card dragged out of the dock must not flash back into it.
     update((draft) => {
       draft.x = side === undefined ? next.x : snappedX(side, start.width, window.innerWidth, MARGIN)
-      draft.y = next.y
+      draft.y = y
       draft.placed = true
       draft.snap = side
     })
@@ -242,6 +269,8 @@ export function WibeWidget(props: { widget: Persisted<WidgetState, WidgetState> 
       height: box.height,
     }
     moved = false
+    samples.length = 0
+    rememberPointer(event.clientX)
     setDrag({ x: box.left, y: box.top })
     setDragging(true)
     const header = event.currentTarget

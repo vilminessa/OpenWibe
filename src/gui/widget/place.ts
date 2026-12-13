@@ -46,6 +46,25 @@ export function snappedX(snap: WidgetSnap, width: number, viewportWidth: number,
 }
 
 /**
+ * The y that centers a widget in the window, keeping the margin on both edges. A widget taller than the window
+ * stops at the margin, like `clampPosition` keeps it on screen.
+ */
+export function centeredY(height: number, viewportHeight: number, margin: number): number {
+  return Math.min(
+    Math.max((viewportHeight - height) / 2, margin),
+    Math.max(margin, viewportHeight - height - margin),
+  )
+}
+
+/**
+ * The magnet radius for a window width: a share of the width, clamped so it stays usable in a narrow window and
+ * does not swallow the middle of a very wide one.
+ */
+export function snapThreshold(viewportWidth: number): number {
+  return Math.min(180, Math.max(56, Math.round(viewportWidth * 0.12)))
+}
+
+/**
  * Pulls a dragged widget toward the nearest edge once its left or right side is within `threshold` of the matching
  * margin: the closer it is, the stronger the pull, and the pull fades to nothing at the edge and at the zone border.
  * Outside the zone the position is left as it is and no edge is reported.
@@ -70,6 +89,42 @@ export function magnetX(
   // offset = gap * (1 - distance / threshold): with gap the distance still left to the edge, this is the distance
   // minus the pull. The pulled position is target + direction * distance^2 / threshold.
   return { x: target + direction * ((distance * distance) / threshold), snap }
+}
+
+/** A pointer position at a moment: CSS pixels and milliseconds from the same clock. */
+export interface PointerSample {
+  x: number
+  time: number
+}
+
+/** How many pointer samples the release speed is measured over. */
+export const VELOCITY_SAMPLES = 5
+
+/**
+ * The horizontal pointer speed in px/ms over the samples: the displacement from the oldest to the newest sample
+ * over the time between them. Measuring across the whole window instead of the last pair smooths a jittery
+ * release; with fewer than two samples, or no elapsed time, there is no speed to measure.
+ */
+export function velocityX(samples: readonly PointerSample[]): number {
+  if (samples.length < 2) return 0
+  const first = samples[0]
+  const last = samples[samples.length - 1]
+  const elapsed = last.time - first.time
+  if (elapsed <= 0) return 0
+  return (last.x - first.x) / elapsed
+}
+
+/** The release speed, in px/ms, at or above which a throw picks its edge by direction alone. */
+export const THROW_VELOCITY = 0.25
+
+/**
+ * The edge a throw points at: a release at or above the throw speed sticks to the matching edge whatever the
+ * card's position, and below it the release is not a throw and the magnet decides.
+ */
+export function throwSide(vx: number, threshold: number = THROW_VELOCITY): WidgetSnap | undefined {
+  if (vx >= threshold) return "right"
+  if (vx <= -threshold) return "left"
+  return undefined
 }
 
 /** The smallest and largest a resizable widget may get. */

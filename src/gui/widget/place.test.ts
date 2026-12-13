@@ -1,6 +1,16 @@
 /// <reference types="bun" />
 import { describe, expect, test } from "bun:test"
-import { clampPosition, clampSize, magnetX, snappedX } from "./place"
+import {
+  centeredY,
+  clampPosition,
+  clampSize,
+  magnetX,
+  snappedX,
+  snapThreshold,
+  THROW_VELOCITY,
+  throwSide,
+  velocityX,
+} from "./place"
 
 describe("clampPosition", () => {
   const size = { width: 380, height: 200 }
@@ -34,6 +44,27 @@ describe("snappedX", () => {
 
   test("keeps a card wider than the window at the left margin", () => {
     expect(snappedX("right", 1200, 1000, 12)).toBe(12)
+  })
+})
+
+describe("centeredY", () => {
+  const viewportHeight = 800
+  const margin = 12
+
+  test("centers a short card", () => {
+    expect(centeredY(200, viewportHeight, margin)).toBe(300)
+  })
+
+  test("centers a tall card", () => {
+    expect(centeredY(600, viewportHeight, margin)).toBe(100)
+  })
+
+  test("stops at the margin when the card is taller than the window", () => {
+    expect(centeredY(900, viewportHeight, margin)).toBe(margin)
+  })
+
+  test("keeps the margin when the centered place would cross it", () => {
+    expect(centeredY(790, viewportHeight, margin)).toBe(margin)
   })
 })
 
@@ -80,6 +111,95 @@ describe("magnetX", () => {
     const right = magnetX(44, 380, 460, margin, threshold)
     expect(right.snap).toBe("right")
     expect(right.x).toBeCloseTo(52)
+  })
+})
+
+describe("snapThreshold", () => {
+  test("keeps a usable minimum in a narrow window", () => {
+    expect(snapThreshold(320)).toBe(56)
+    expect(snapThreshold(460)).toBe(56)
+  })
+
+  test("scales with a normal window", () => {
+    expect(snapThreshold(800)).toBe(96)
+    expect(snapThreshold(1000)).toBe(120)
+    expect(snapThreshold(1280)).toBe(154)
+  })
+
+  test("stops growing in a very wide window", () => {
+    expect(snapThreshold(1920)).toBe(180)
+    expect(snapThreshold(3840)).toBe(180)
+  })
+
+  test("does not capture a card centered in a normal window", () => {
+    const viewport = 1280
+    const width = 380
+    const center = (viewport - width) / 2
+    expect(magnetX(center, width, viewport, 12, snapThreshold(viewport)).snap).toBeUndefined()
+  })
+})
+
+describe("velocityX", () => {
+  test("measures a steady throw", () => {
+    expect(
+      velocityX([
+        { x: 100, time: 0 },
+        { x: 140, time: 16 },
+        { x: 180, time: 32 },
+      ]),
+    ).toBeCloseTo(2.5)
+  })
+
+  test("is zero without two samples", () => {
+    expect(velocityX([])).toBe(0)
+    expect(velocityX([{ x: 100, time: 0 }])).toBe(0)
+  })
+
+  test("is zero when time does not advance", () => {
+    expect(
+      velocityX([
+        { x: 100, time: 5 },
+        { x: 180, time: 5 },
+      ]),
+    ).toBe(0)
+  })
+
+  test("smooths a jittery tail over the window", () => {
+    // Net 90px over 60ms even though the last step reverses.
+    expect(
+      velocityX([
+        { x: 0, time: 0 },
+        { x: 100, time: 50 },
+        { x: 90, time: 60 },
+      ]),
+    ).toBeCloseTo(1.5)
+  })
+})
+
+describe("throwSide", () => {
+  test("a fast throw right picks the right edge", () => {
+    expect(throwSide(0.8)).toBe("right")
+  })
+
+  test("a fast throw left picks the left edge", () => {
+    expect(throwSide(-0.8)).toBe("left")
+  })
+
+  test("exactly at the throw speed counts as a throw", () => {
+    expect(throwSide(THROW_VELOCITY)).toBe("right")
+    expect(throwSide(-THROW_VELOCITY)).toBe("left")
+  })
+
+  test("a slow release picks no edge", () => {
+    expect(throwSide(0)).toBeUndefined()
+    expect(throwSide(0.1)).toBeUndefined()
+    expect(throwSide(-0.1)).toBeUndefined()
+  })
+
+  test("a custom threshold moves the cut", () => {
+    expect(throwSide(0.1, 0.05)).toBe("right")
+    expect(throwSide(-0.1, 0.05)).toBe("left")
+    expect(throwSide(0.4, 0.5)).toBeUndefined()
   })
 })
 

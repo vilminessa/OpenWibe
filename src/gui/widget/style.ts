@@ -40,16 +40,69 @@ export const STYLE = `
   bottom: ${DOCK_INSET}px;
 }
 
-/* The springy landing on an edge: the overshoot of the curve reads as a magnet pulling the card in. */
+/* The springy landing on an edge: the left/top transition slides the card in while the jelly animation squashes
+   it against that edge and lets it oscillate back. Both run off the same class, dropped by the widget when done. */
 .ow-widget.ow-widget-snap-left,
 .ow-widget.ow-widget-snap-right {
-  transition: left 240ms cubic-bezier(0.3, 1.6, 0.5, 1);
+  transition:
+    left 240ms cubic-bezier(0.3, 1.6, 0.5, 1),
+    top 240ms cubic-bezier(0.3, 1.6, 0.5, 1);
+  animation-duration: 480ms;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  animation-fill-mode: both;
+}
+
+.ow-widget.ow-widget-snap-left {
+  transform-origin: left center;
+  animation-name: ow-widget-jelly-left;
+}
+
+.ow-widget.ow-widget-snap-right {
+  transform-origin: right center;
+  animation-name: ow-widget-jelly-right;
+}
+
+@keyframes ow-widget-jelly-left {
+  0% {
+    transform: scale(1);
+  }
+  25% {
+    transform: scaleX(0.95) scaleY(1.045);
+  }
+  50% {
+    transform: scaleX(1.035) scaleY(0.975);
+  }
+  75% {
+    transform: scaleX(0.985) scaleY(1.01);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes ow-widget-jelly-right {
+  0% {
+    transform: scale(1);
+  }
+  25% {
+    transform: scaleX(0.95) scaleY(1.045);
+  }
+  50% {
+    transform: scaleX(1.035) scaleY(0.975);
+  }
+  75% {
+    transform: scaleX(0.985) scaleY(1.01);
+  }
+  100% {
+    transform: scale(1);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .ow-widget.ow-widget-snap-left,
   .ow-widget.ow-widget-snap-right {
     transition: none;
+    animation: none;
   }
 }
 
