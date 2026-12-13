@@ -141,6 +141,8 @@ export function WibeWidget(props: { widget: Persisted<WidgetState, WidgetState> 
       parts.push(`left:${left}px`, `top:${state().y}px`)
     }
     parts.push(`width:${width()}px`)
+    // Collapsed shows only the header: the saved height belongs to the open card and comes back when it expands.
+    if (collapsed()) return parts.join(";")
     const tall = height()
     if (tall > 0) parts.push(`height:${tall}px`, "max-height:none")
     return parts.join(";")
