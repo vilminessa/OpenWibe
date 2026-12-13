@@ -16,6 +16,7 @@ export const ru: Record<MessageKey, string> = {
   "panel.worktreesError": "Не удалось загрузить worktree",
   "panel.statusError": "Не удалось прочитать изменения",
   "panel.diffUnavailable": "Дифф недоступен",
+  "panel.closeDiff": "Закрыть дифф",
   "panel.retry": "повторить",
   "graph.all": "Все ветки",
   "graph.current": "Текущая ветка",

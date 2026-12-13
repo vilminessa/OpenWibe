@@ -28,10 +28,6 @@ export const GRAPH_STYLE = `
   padding: 0.75em 0.75em 0.35em;
 }
 
-.ow-graph-title {
-  font-weight: 600;
-}
-
 .ow-graph-switch {
   display: inline-flex;
   gap: 2px;

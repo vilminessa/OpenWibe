@@ -131,13 +131,14 @@ export function GitView(props: { session: MountedSession }): JSX.Element {
   return (
     <div style="display:flex;flex-direction:column;height:100%;min-height:0;font-size:0.9em">
       <header style="display:flex;flex-direction:column;gap:0.4em;padding:0.75em 0.75em 0.35em">
-        <div style="display:flex;align-items:center;gap:0.5em">
-          <span style="font-weight:600">{ctx.t("panel.git")}</span>
-          <Show when={branch()}>{(name) => <span style={`${muted};font-size:0.85em`}>⎇ {name()}</span>}</Show>
-          <Show when={source.loading() || statuses.loading}>
-            <span style={muted}>{ctx.t("panel.loading")}</span>
-          </Show>
-        </div>
+        <Show when={branch() !== undefined || source.loading() || statuses.loading}>
+          <div style="display:flex;align-items:center;gap:0.5em">
+            <Show when={branch()}>{(name) => <span style={`${muted};font-size:0.85em`}>⎇ {name()}</span>}</Show>
+            <Show when={source.loading() || statuses.loading}>
+              <span style={muted}>{ctx.t("panel.loading")}</span>
+            </Show>
+          </div>
+        </Show>
 
         <div style="display:flex;flex-wrap:wrap;gap:0.25em">
           <For each={choices()}>
@@ -210,7 +211,7 @@ export function GitView(props: { session: MountedSession }): JSX.Element {
           directory={selected()}
           changes={changes()}
           selected={selectedFile()}
-          onSelect={setSelectedFile}
+          onSelect={(path) => setSelectedFile(selectedFile() === path ? undefined : path)}
           visible={visible()}
         />
       </div>
@@ -233,6 +234,13 @@ export function GitView(props: { session: MountedSession }): JSX.Element {
                     </span>
                   )}
                 </Show>
+                <ctx.ui.IconButton
+                  icon="close"
+                  label={ctx.t("panel.closeDiff")}
+                  size="small"
+                  variant="ghost"
+                  onClick={() => setSelectedFile(undefined)}
+                />
               </div>
               <Show when={diff.error !== undefined}>
                 <p class="ow-diff-error">{errorMessage(diff.error)}</p>

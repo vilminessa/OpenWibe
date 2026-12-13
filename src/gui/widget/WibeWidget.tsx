@@ -8,12 +8,18 @@ import { GraphView } from "../graph/GraphView"
 import { AgentsView } from "../panel/AgentsView"
 import { GitView } from "../panel/GitView"
 import { projectSource } from "../project"
-import { clampPosition } from "./place"
+import type { Size } from "./place"
+import { clampPosition, clampSize } from "./place"
 import type { WidgetState, WidgetTab } from "./store"
+import { AUTO_WIDGET_HEIGHT, DEFAULT_WIDGET_WIDTH } from "./store"
 import { DOCK_INSET } from "./style"
 
 /** Gap kept between the card and the window edges, matching the docked inset. */
 const MARGIN = DOCK_INSET
+
+/** The smallest the card may be resized to: below it the views stop being usable. */
+const MIN_WIDTH = 280
+const MIN_HEIGHT = 180
 
 /** Where a drag started: the pointer at the press, the card's box then, and its size measured once. */
 interface DragOrigin {
@@ -26,6 +32,16 @@ interface DragOrigin {
   height: number
 }
 
+/** Where a resize started: the pointer at the press, the card's size then, and the largest size that fits. */
+interface ResizeOrigin {
+  pointer: number
+  px: number
+  py: number
+  width: number
+  height: number
+  max: Size
+}
+
 /**
  * The floating OpenWibe widget: a draggable card with the agents, git and graph views, and a launcher pill with the
  * running-subagent count while the card is closed. It docks to the bottom-left corner until the user drags it, and
@@ -36,8 +52,12 @@ export function WibeWidget(props: { widget: Persisted<WidgetState, WidgetState> 
   const [element, setElement] = createSignal<HTMLDivElement>()
   const [drag, setDrag] = createSignal<{ x: number; y: number }>()
   const [dragging, setDragging] = createSignal(false)
+  // The live size while the handle is dragged; saved to the store on release.
+  const [resize, setResize] = createSignal<Size>()
   let origin: DragOrigin | undefined
+  let resizeOrigin: ResizeOrigin | undefined
   let captured: Element | undefined
+  let resizeCaptured: Element | undefined
   let moved = false
   let observer: ResizeObserver | undefined
   let frame: number | undefined
@@ -46,6 +66,8 @@ export function WibeWidget(props: { widget: Persisted<WidgetState, WidgetState> 
   const open = () => state().open
   const collapsed = () => state().collapsed
   const tab = () => state().tab
+  const width = () => resize()?.width ?? state().width ?? DEFAULT_WIDGET_WIDTH
+  const height = () => resize()?.height ?? state().height ?? AUTO_WIDGET_HEIGHT
   const session = (): MountedSession | undefined => ctx.sessions.current()
 
   // The pill's count covers the whole project, like the titlebar counter; it follows the server's synced data.
@@ -56,11 +78,17 @@ export function WibeWidget(props: { widget: Persisted<WidgetState, WidgetState> 
 
   const placed = () => drag() !== undefined || state().placed
 
-  const position = (): string | undefined => {
-    const moved = drag()
-    if (moved !== undefined) return `left:${moved.x}px;top:${moved.y}px`
-    if (state().placed) return `left:${state().x}px;top:${state().y}px`
-    return undefined
+  // The card's inline geometry: a dragged or stored place, and the live or saved size. A saved height of 0 means auto,
+  // which keeps the CSS max-height; a real height lifts it so the card can grow past 60vh.
+  const cardStyle = (): string => {
+    const parts: string[] = []
+    const offset = drag()
+    if (offset !== undefined) parts.push(`left:${offset.x}px`, `top:${offset.y}px`)
+    else if (state().placed) parts.push(`left:${state().x}px`, `top:${state().y}px`)
+    parts.push(`width:${width()}px`)
+    const tall = height()
+    if (tall > 0) parts.push(`height:${tall}px`, "max-height:none")
+    return parts.join(";")
   }
 
   const update = (mutate: (draft: Mutable<WidgetState>) => void) => {
@@ -71,6 +99,8 @@ export function WibeWidget(props: { widget: Persisted<WidgetState, WidgetState> 
 
   const keepOnScreen = () => {
     if (!state().placed) return
+    // Resizing clamps the size itself; moving the card mid-resize would make the handle jump away from the pointer.
+    if (resizeOrigin !== undefined) return
     const node = element()
     // The card unmounts while the widget is closed; a stale element has no size to clamp against.
     if (node === undefined || !node.isConnected) return
@@ -168,6 +198,81 @@ export function WibeWidget(props: { widget: Persisted<WidgetState, WidgetState> 
     event.preventDefault()
   }
 
+  const onResizeMove = (event: PointerEvent) => {
+    const start = resizeOrigin
+    if (start === undefined || event.pointerId !== start.pointer) return
+    // A pointerup the window missed (the pointer left the captured surface) would leave the card following it.
+    if (event.buttons === 0) {
+      endResize()
+      return
+    }
+    setResize(
+      clampSize(
+        { width: start.width + event.clientX - start.px, height: start.height + event.clientY - start.py },
+        { min: { width: MIN_WIDTH, height: MIN_HEIGHT }, max: start.max },
+      ),
+    )
+  }
+
+  const endResize = () => {
+    const start = resizeOrigin
+    if (start === undefined) return
+    const pointer = start.pointer
+    resizeOrigin = undefined
+    window.removeEventListener("pointermove", onResizeMove)
+    window.removeEventListener("pointerup", onResizeUp)
+    window.removeEventListener("pointercancel", onResizeUp)
+    window.removeEventListener("blur", endResize)
+    if (resizeCaptured !== undefined) {
+      if (resizeCaptured.hasPointerCapture(pointer)) resizeCaptured.releasePointerCapture(pointer)
+      resizeCaptured = undefined
+    }
+    const next = resize()
+    if (next === undefined) return
+    update((draft) => {
+      draft.width = next.width
+      draft.height = next.height
+    })
+    // The card may have grown past an edge: pull its place back with its new size.
+    keepOnScreen()
+  }
+
+  const onResizeUp = (event: PointerEvent) => {
+    if (resizeOrigin !== undefined && event.pointerId !== resizeOrigin.pointer) return
+    endResize()
+  }
+
+  const onResizeDown = (event: PointerEvent) => {
+    if (event.button !== 0 || !event.isPrimary || resizeOrigin !== undefined) return
+    const box = element()?.getBoundingClientRect()
+    if (box === undefined) return
+    resizeOrigin = {
+      pointer: event.pointerId,
+      px: event.clientX,
+      py: event.clientY,
+      width: box.width,
+      height: box.height,
+      max: {
+        width: window.innerWidth - box.left - MARGIN,
+        // A docked card is anchored at the bottom and grows upward, so its whole height counts, not the space below.
+        height: placed() ? window.innerHeight - box.top - MARGIN : window.innerHeight - MARGIN * 2,
+      },
+    }
+    setResize({ width: box.width, height: box.height })
+    const handle = event.currentTarget
+    if (handle instanceof Element) {
+      handle.setPointerCapture(event.pointerId)
+      resizeCaptured = handle
+    }
+    window.addEventListener("pointermove", onResizeMove)
+    window.addEventListener("pointerup", onResizeUp)
+    window.addEventListener("pointercancel", onResizeUp)
+    window.addEventListener("blur", endResize)
+    // The handle sits on the card, not the header, but a press there must never start a drag either way.
+    event.preventDefault()
+    event.stopPropagation()
+  }
+
   const attach = (node: HTMLDivElement) => {
     setElement(node)
     observer?.disconnect()
@@ -201,6 +306,15 @@ export function WibeWidget(props: { widget: Persisted<WidgetState, WidgetState> 
     ),
   )
 
+  // The live size stays until the saved one arrives from the store, so the card does not jump back for a frame.
+  createEffect(() => {
+    const live = resize()
+    if (live === undefined) return
+    if ((state().width ?? DEFAULT_WIDGET_WIDTH) === live.width && (state().height ?? AUTO_WIDGET_HEIGHT) === live.height) {
+      setResize(undefined)
+    }
+  })
+
   window.addEventListener("resize", keepOnScreen)
 
   onCleanup(() => {
@@ -209,6 +323,10 @@ export function WibeWidget(props: { widget: Persisted<WidgetState, WidgetState> 
     window.removeEventListener("pointerup", onUp)
     window.removeEventListener("pointercancel", onUp)
     window.removeEventListener("blur", endDrag)
+    window.removeEventListener("pointermove", onResizeMove)
+    window.removeEventListener("pointerup", onResizeUp)
+    window.removeEventListener("pointercancel", onResizeUp)
+    window.removeEventListener("blur", endResize)
     observer?.disconnect()
     if (frame !== undefined) cancelAnimationFrame(frame)
   })
@@ -240,7 +358,7 @@ export function WibeWidget(props: { widget: Persisted<WidgetState, WidgetState> 
   return (
     <>
       <Show when={open()}>
-        <div ref={attach} class={placed() ? "ow-widget" : "ow-widget ow-dock"} style={position()}>
+        <div ref={attach} class={placed() ? "ow-widget" : "ow-widget ow-dock"} style={cardStyle()}>
           <header
             class={dragging() ? "ow-widget-head ow-widget-head-dragging" : "ow-widget-head"}
             onPointerDown={onDown}
@@ -307,6 +425,7 @@ export function WibeWidget(props: { widget: Persisted<WidgetState, WidgetState> 
                 )}
               </Show>
             </div>
+            <div class="ow-widget-resize" onPointerDown={onResizeDown} />
           </Show>
         </div>
       </Show>

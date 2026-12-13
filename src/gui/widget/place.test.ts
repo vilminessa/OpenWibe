@@ -1,6 +1,6 @@
 /// <reference types="bun" />
 import { describe, expect, test } from "bun:test"
-import { clampPosition } from "./place"
+import { clampPosition, clampSize } from "./place"
 
 describe("clampPosition", () => {
   const size = { width: 380, height: 200 }
@@ -20,5 +20,27 @@ describe("clampPosition", () => {
 
   test("allows negative positions only up to the margin", () => {
     expect(clampPosition({ x: -40, y: -5 }, size, viewport, 8)).toEqual({ x: 8, y: 8 })
+  })
+})
+
+describe("clampSize", () => {
+  const bounds = { min: { width: 280, height: 180 }, max: { width: 700, height: 500 } }
+
+  test("keeps a size that already fits", () => {
+    expect(clampSize({ width: 400, height: 300 }, bounds)).toEqual({ width: 400, height: 300 })
+  })
+
+  test("grows a size below the minimum to it", () => {
+    expect(clampSize({ width: 120, height: 40 }, bounds)).toEqual({ width: 280, height: 180 })
+  })
+
+  test("stops a size at the room left in the viewport", () => {
+    expect(clampSize({ width: 1200, height: 900 }, bounds)).toEqual({ width: 700, height: 500 })
+  })
+
+  test("keeps the minimum when the viewport leaves less room than it", () => {
+    expect(clampSize({ width: 400, height: 300 }, { min: bounds.min, max: { width: 200, height: 100 } })).toEqual(
+      bounds.min,
+    )
   })
 })

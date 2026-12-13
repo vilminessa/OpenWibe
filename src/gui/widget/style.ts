@@ -102,6 +102,25 @@ export const STYLE = `
   border-top: 1px solid rgba(127, 127, 127, 0.25);
 }
 
+.ow-widget-resize {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  z-index: 1;
+  width: 16px;
+  height: 16px;
+  cursor: nwse-resize;
+  touch-action: none;
+  background: linear-gradient(
+    135deg,
+    transparent 0 55%,
+    rgba(127, 127, 127, 0.55) 55% 65%,
+    transparent 65% 74%,
+    rgba(127, 127, 127, 0.55) 74% 84%,
+    transparent 84%
+  );
+}
+
 .ow-widget-state {
   margin: 0;
   padding: 12px;

@@ -1,7 +1,14 @@
 import { Store } from "@opencode/plugin/gui"
 import { Schema } from "effect"
 
-/** The floating widget's saved state: where it sits, whether it shows, and which view it shows. */
+/** The card's width before any resize, and the height that means "as tall as the content". */
+export const DEFAULT_WIDGET_WIDTH = 380
+export const AUTO_WIDGET_HEIGHT = 0
+
+/**
+ * The floating widget's saved state: where it sits, whether it shows, which view it shows, and its size. The size
+ * fields are optional so a value saved before resizing existed still parses; the card falls back to the defaults.
+ */
 export const WidgetSchema = Schema.Struct({
   x: Schema.Number,
   y: Schema.Number,
@@ -9,6 +16,8 @@ export const WidgetSchema = Schema.Struct({
   open: Schema.Boolean,
   collapsed: Schema.Boolean,
   tab: Schema.Literals(["git", "agents", "graph"]),
+  width: Schema.optional(Schema.Number),
+  height: Schema.optional(Schema.Number),
 })
 
 /** The saved widget state; `tab` is one of the three views the card switches between. */
@@ -19,7 +28,7 @@ export type WidgetTab = WidgetState["tab"]
 
 /**
  * One widget state for the whole app: the card docks to the bottom-left until the user drags it, and keeps that
- * place across windows and restarts.
+ * place and size across windows and restarts.
  */
 export const widget = Store.global(WidgetSchema, {
   x: 0,
@@ -28,4 +37,6 @@ export const widget = Store.global(WidgetSchema, {
   open: true,
   collapsed: false,
   tab: "agents",
+  width: DEFAULT_WIDGET_WIDTH,
+  height: AUTO_WIDGET_HEIGHT,
 })

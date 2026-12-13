@@ -85,17 +85,18 @@ export function AgentsView(props: { session: MountedSession }): JSX.Element {
 
   return (
     <div style="display:flex;flex-direction:column;gap:0.75em;padding:0.75em;font-size:0.9em">
-      <header style="display:flex;align-items:center;gap:0.5em">
-        <span style="font-weight:600">{ctx.t("panel.agents")}</span>
-        <Show when={total() > 0}>
-          <span title={ctx.plural("subagents.running", total())}>
-            <SubagentBadge count={total()} />
-          </span>
-        </Show>
-        <Show when={source.loading()}>
-          <span style={muted}>{ctx.t("panel.loading")}</span>
-        </Show>
-      </header>
+      <Show when={total() > 0 || source.loading()}>
+        <header style="display:flex;align-items:center;gap:0.5em">
+          <Show when={total() > 0}>
+            <span title={ctx.plural("subagents.running", total())}>
+              <SubagentBadge count={total()} />
+            </span>
+          </Show>
+          <Show when={source.loading()}>
+            <span style={muted}>{ctx.t("panel.loading")}</span>
+          </Show>
+        </header>
+      </Show>
 
       <Show when={source.error()}>
         {(error) => (

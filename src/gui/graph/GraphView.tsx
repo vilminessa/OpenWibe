@@ -270,7 +270,6 @@ export function GraphView(props: { session: MountedSession }): JSX.Element {
   return (
     <div class="ow-graph">
       <header class="ow-graph-head">
-        <span class="ow-graph-title">{ctx.t("panel.graph")}</span>
         <div class="ow-graph-switch">
           <button type="button" data-active={all() ? "true" : "false"} onClick={() => choose(true)}>
             {ctx.t("graph.all")}

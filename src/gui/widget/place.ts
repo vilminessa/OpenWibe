@@ -26,3 +26,20 @@ export function clampPosition(position: Point, size: Size, viewport: Viewport, m
     y: Math.min(Math.max(position.y, margin), Math.max(margin, viewport.height - size.height - margin)),
   }
 }
+
+/** The smallest and largest a resizable widget may get. */
+export interface SizeBounds {
+  min: Size
+  max: Size
+}
+
+/**
+ * Keeps a widget size between its minimum and the room left in the viewport. The minimum wins when the viewport
+ * leaves less room than it: the widget overflows rather than shrinking past what its content needs.
+ */
+export function clampSize(size: Size, bounds: SizeBounds): Size {
+  return {
+    width: Math.max(bounds.min.width, Math.min(size.width, bounds.max.width)),
+    height: Math.max(bounds.min.height, Math.min(size.height, bounds.max.height)),
+  }
+}

@@ -14,6 +14,7 @@ export const en = {
   "panel.worktreesError": "Could not load worktrees",
   "panel.statusError": "Could not read the changes",
   "panel.diffUnavailable": "No diff available",
+  "panel.closeDiff": "Close the diff",
   "panel.retry": "retry",
   "graph.all": "All branches",
   "graph.current": "Current branch",
