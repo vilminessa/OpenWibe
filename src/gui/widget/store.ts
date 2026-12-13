@@ -8,6 +8,7 @@ export const AUTO_WIDGET_HEIGHT = 0
 /**
  * The floating widget's saved state: where it sits, whether it shows, which view it shows, and its size. The size
  * fields are optional so a value saved before resizing existed still parses; the card falls back to the defaults.
+ * `snap` pins the card to a window edge: while it is set, x follows the edge and the card's width, not `x`.
  */
 export const WidgetSchema = Schema.Struct({
   x: Schema.Number,
@@ -18,6 +19,7 @@ export const WidgetSchema = Schema.Struct({
   tab: Schema.Literals(["git", "agents", "graph"]),
   width: Schema.optional(Schema.Number),
   height: Schema.optional(Schema.Number),
+  snap: Schema.optional(Schema.Literals(["left", "right"])),
 })
 
 /** The saved widget state; `tab` is one of the three views the card switches between. */

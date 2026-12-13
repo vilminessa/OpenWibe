@@ -8,14 +8,20 @@ import { GraphView } from "../graph/GraphView"
 import { AgentsView } from "../panel/AgentsView"
 import { GitView } from "../panel/GitView"
 import { projectSource } from "../project"
-import type { Size } from "./place"
-import { clampPosition, clampSize } from "./place"
+import type { Size, WidgetSnap } from "./place"
+import { clampPosition, clampSize, magnetX, snappedX } from "./place"
 import type { WidgetState, WidgetTab } from "./store"
 import { AUTO_WIDGET_HEIGHT, DEFAULT_WIDGET_WIDTH } from "./store"
 import { DOCK_INSET } from "./style"
 
 /** Gap kept between the card and the window edges, matching the docked inset. */
 const MARGIN = DOCK_INSET
+
+/** How close a dragged edge must come to a margin before the magnet pulls it in. */
+const MAGNET_DISTANCE = 36
+
+/** How long the snap class stays; the CSS transition is a little shorter, so it always finishes first. */
+const SNAP_ANIMATION_MS = 280
 
 /** The smallest the card may be resized to: below it the views stop being usable. */
 const MIN_WIDTH = 280
@@ -54,6 +60,9 @@ export function WibeWidget(props: { widget: Persisted<WidgetState, WidgetState> 
   const [dragging, setDragging] = createSignal(false)
   // The live size while the handle is dragged; saved to the store on release.
   const [resize, setResize] = createSignal<Size>()
+  // The edge whose landing animation is playing, and the window size the snapped place is measured against.
+  const [snapAnim, setSnapAnim] = createSignal<WidgetSnap>()
+  const [viewport, setViewport] = createSignal({ width: window.innerWidth, height: window.innerHeight })
   let origin: DragOrigin | undefined
   let resizeOrigin: ResizeOrigin | undefined
   let captured: Element | undefined
@@ -61,6 +70,7 @@ export function WibeWidget(props: { widget: Persisted<WidgetState, WidgetState> 
   let moved = false
   let observer: ResizeObserver | undefined
   let frame: number | undefined
+  let snapTimer: number | undefined
 
   const state = () => props.widget.value
   const open = () => state().open
@@ -78,13 +88,44 @@ export function WibeWidget(props: { widget: Persisted<WidgetState, WidgetState> 
 
   const placed = () => drag() !== undefined || state().placed
 
-  // The card's inline geometry: a dragged or stored place, and the live or saved size. A saved height of 0 means auto,
+  const clearSnapAnim = () => {
+    if (snapTimer !== undefined) {
+      window.clearTimeout(snapTimer)
+      snapTimer = undefined
+    }
+    setSnapAnim(undefined)
+  }
+
+  // The snap class animates the jump to the edge; it is dropped once the transition is over so later moves stay
+  // instant. The reduce preference asks for no animation, so the card lands on the edge directly.
+  const playSnap = (side: WidgetSnap) => {
+    clearSnapAnim()
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return
+    setSnapAnim(side)
+    snapTimer = window.setTimeout(() => {
+      snapTimer = undefined
+      setSnapAnim(undefined)
+    }, SNAP_ANIMATION_MS)
+  }
+
+  const cardClass = (): string => {
+    const base = placed() ? "ow-widget" : "ow-widget ow-dock"
+    const side = snapAnim()
+    return side === undefined ? base : `${base} ow-widget-snap-${side}`
+  }
+
+  // The card's inline geometry: a dragged or stored place, and the live or saved size. A snapped card takes its x
+  // from the edge and its current width, so a window or card resize keeps it glued. A saved height of 0 means auto,
   // which keeps the CSS max-height; a real height lifts it so the card can grow past 60vh.
   const cardStyle = (): string => {
     const parts: string[] = []
     const offset = drag()
     if (offset !== undefined) parts.push(`left:${offset.x}px`, `top:${offset.y}px`)
-    else if (state().placed) parts.push(`left:${state().x}px`, `top:${state().y}px`)
+    else if (state().placed) {
+      const side = state().snap
+      const left = side === undefined ? state().x : snappedX(side, width(), viewport().width, MARGIN)
+      parts.push(`left:${left}px`, `top:${state().y}px`)
+    }
     parts.push(`width:${width()}px`)
     const tall = height()
     if (tall > 0) parts.push(`height:${tall}px`, "max-height:none")
@@ -100,15 +141,16 @@ export function WibeWidget(props: { widget: Persisted<WidgetState, WidgetState> 
   const keepOnScreen = () => {
     if (!state().placed) return
     // Resizing clamps the size itself; moving the card mid-resize would make the handle jump away from the pointer.
-    if (resizeOrigin !== undefined) return
+    if (resizeOrigin !== undefined || drag() !== undefined) return
     const node = element()
     // The card unmounts while the widget is closed; a stale element has no size to clamp against.
     if (node === undefined || !node.isConnected) return
     const box = node.getBoundingClientRect()
+    const side = state().snap
     const next = clampPosition(
-      { x: state().x, y: state().y },
+      { x: side === undefined ? state().x : snappedX(side, box.width, viewport().width, MARGIN), y: state().y },
       { width: box.width, height: box.height },
-      { width: window.innerWidth, height: window.innerHeight },
+      viewport(),
       MARGIN,
     )
     if (next.x === state().x && next.y === state().y) return
@@ -116,6 +158,12 @@ export function WibeWidget(props: { widget: Persisted<WidgetState, WidgetState> 
       draft.x = next.x
       draft.y = next.y
     })
+  }
+
+  // The window size feeds the snapped place and the clamps: both follow it.
+  const onWindowResize = () => {
+    setViewport({ width: window.innerWidth, height: window.innerHeight })
+    keepOnScreen()
   }
 
   const onMove = (event: PointerEvent) => {
@@ -129,19 +177,19 @@ export function WibeWidget(props: { widget: Persisted<WidgetState, WidgetState> 
     const dy = event.clientY - origin.py
     if (dx !== 0 || dy !== 0) moved = true
     // The box was measured at the press: the card keeps its size while it is dragged.
-    setDrag(
-      clampPosition(
-        { x: origin.x + dx, y: origin.y + dy },
-        { width: origin.width, height: origin.height },
-        { width: window.innerWidth, height: window.innerHeight },
-        MARGIN,
-      ),
+    const free = clampPosition(
+      { x: origin.x + dx, y: origin.y + dy },
+      { width: origin.width, height: origin.height },
+      { width: window.innerWidth, height: window.innerHeight },
+      MARGIN,
     )
+    // Near an edge the card is pulled toward it, so where it shows is where it would land on release.
+    setDrag({ x: magnetX(free.x, origin.width, window.innerWidth, MARGIN, MAGNET_DISTANCE).x, y: free.y })
   }
 
   const endDrag = () => {
     if (origin === undefined) return
-    const pointer = origin.pointer
+    const start = origin
     origin = undefined
     setDragging(false)
     window.removeEventListener("pointermove", onMove)
@@ -149,18 +197,26 @@ export function WibeWidget(props: { widget: Persisted<WidgetState, WidgetState> 
     window.removeEventListener("pointercancel", onUp)
     window.removeEventListener("blur", endDrag)
     if (captured !== undefined) {
-      if (captured.hasPointerCapture(pointer)) captured.releasePointerCapture(pointer)
+      if (captured.hasPointerCapture(start.pointer)) captured.releasePointerCapture(start.pointer)
       captured = undefined
     }
     const next = drag()
-    setDrag(undefined)
     // A press without movement is a click on the header, not a new place for the card.
-    if (!moved || next === undefined) return
+    if (!moved || next === undefined) {
+      setDrag(undefined)
+      return
+    }
+    const magnet = magnetX(next.x, start.width, window.innerWidth, MARGIN, MAGNET_DISTANCE)
+    const side = magnet.snap
+    // The store is written before the drag is dropped: a card dragged out of the dock must not flash back into it.
     update((draft) => {
-      draft.x = next.x
+      draft.x = side === undefined ? next.x : snappedX(side, start.width, window.innerWidth, MARGIN)
       draft.y = next.y
       draft.placed = true
+      draft.snap = side
     })
+    setDrag(undefined)
+    if (side !== undefined) playSnap(side)
   }
 
   const onUp = (event: PointerEvent) => {
@@ -174,6 +230,8 @@ export function WibeWidget(props: { widget: Persisted<WidgetState, WidgetState> 
     if (target instanceof Element && target.closest("button, a, input, textarea, select") !== null) return
     const box = element()?.getBoundingClientRect()
     if (box === undefined) return
+    // Grabbing the card stops a landing animation: its transition would also lag every drag move.
+    clearSnapAnim()
     origin = {
       pointer: event.pointerId,
       px: event.clientX,
@@ -246,6 +304,8 @@ export function WibeWidget(props: { widget: Persisted<WidgetState, WidgetState> 
     if (event.button !== 0 || !event.isPrimary || resizeOrigin !== undefined) return
     const box = element()?.getBoundingClientRect()
     if (box === undefined) return
+    // The live width drives a snapped card's x, so an active landing transition would lag every resize step.
+    clearSnapAnim()
     resizeOrigin = {
       pointer: event.pointerId,
       px: event.clientX,
@@ -253,7 +313,9 @@ export function WibeWidget(props: { widget: Persisted<WidgetState, WidgetState> 
       width: box.width,
       height: box.height,
       max: {
-        width: window.innerWidth - box.left - MARGIN,
+        // A snapped card is glued to an edge and grows away from it, so the whole width between margins is free.
+        width:
+          state().snap === undefined ? window.innerWidth - box.left - MARGIN : window.innerWidth - MARGIN * 2,
         // A docked card is anchored at the bottom and grows upward, so its whole height counts, not the space below.
         height: placed() ? window.innerHeight - box.top - MARGIN : window.innerHeight - MARGIN * 2,
       },
@@ -301,7 +363,7 @@ export function WibeWidget(props: { widget: Persisted<WidgetState, WidgetState> 
   // A stored position follows the card's state and size: a tab switch or an expansion must not leave it off-screen.
   createEffect(
     on(
-      () => [state().x, state().y, state().placed, collapsed(), tab()] as const,
+      () => [state().x, state().y, state().placed, state().snap, collapsed(), tab()] as const,
       () => keepOnScreen(),
     ),
   )
@@ -315,10 +377,10 @@ export function WibeWidget(props: { widget: Persisted<WidgetState, WidgetState> 
     }
   })
 
-  window.addEventListener("resize", keepOnScreen)
+  window.addEventListener("resize", onWindowResize)
 
   onCleanup(() => {
-    window.removeEventListener("resize", keepOnScreen)
+    window.removeEventListener("resize", onWindowResize)
     window.removeEventListener("pointermove", onMove)
     window.removeEventListener("pointerup", onUp)
     window.removeEventListener("pointercancel", onUp)
@@ -329,6 +391,7 @@ export function WibeWidget(props: { widget: Persisted<WidgetState, WidgetState> 
     window.removeEventListener("blur", endResize)
     observer?.disconnect()
     if (frame !== undefined) cancelAnimationFrame(frame)
+    if (snapTimer !== undefined) window.clearTimeout(snapTimer)
   })
 
   const showTab = (next: WidgetTab) => {
@@ -358,7 +421,7 @@ export function WibeWidget(props: { widget: Persisted<WidgetState, WidgetState> 
   return (
     <>
       <Show when={open()}>
-        <div ref={attach} class={placed() ? "ow-widget" : "ow-widget ow-dock"} style={cardStyle()}>
+        <div ref={attach} class={cardClass()} style={cardStyle()}>
           <header
             class={dragging() ? "ow-widget-head ow-widget-head-dragging" : "ow-widget-head"}
             onPointerDown={onDown}

@@ -40,6 +40,19 @@ export const STYLE = `
   bottom: ${DOCK_INSET}px;
 }
 
+/* The springy landing on an edge: the overshoot of the curve reads as a magnet pulling the card in. */
+.ow-widget.ow-widget-snap-left,
+.ow-widget.ow-widget-snap-right {
+  transition: left 240ms cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ow-widget.ow-widget-snap-left,
+  .ow-widget.ow-widget-snap-right {
+    transition: none;
+  }
+}
+
 .ow-widget-head {
   display: flex;
   align-items: center;

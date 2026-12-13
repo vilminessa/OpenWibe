@@ -11,6 +11,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Commit **Graph** tab in the widget and the side panel: lane-drawn history with a switch between all branches and the current branch, ref badges, author, relative time and paged loading. The history is read from git in the desktop app's main process through a typed Ipc contract (no server part, no shell).
 - Per-directory `+add −del` totals in the git file tree (files keep their status marker and line counts).
 - Floating OpenWibe widget in the bottom-left corner of the main window: draggable, resizable, collapsible card with the Agents, Git and Graph views, a launcher pill when closed, and globally stored position, size, open state and active tab.
+- Magnetic snapping of the widget to the left or right window edge while dragging, with a springy landing animation (disabled under reduced motion) and the snapped edge stored with the widget state.
 - `Toggle the OpenWibe widget` command; the titlebar pill now shows the subagent count for every open session (including zero) and toggles the widget.
 - Tree view with nested guide lines, fixed columns (chevron, type icon, name, change marker) and a line-colored diff view.
 - Bounded retries for VCS syncs, a shared worktree cache keyed by server and project, and a retry action for git status errors.
