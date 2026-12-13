@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- GPL-3.0-or-later licensing (`LICENSE`, the `license` field and a README section).
 - Commit **Graph** tab in the widget and the side panel: lane-drawn history with a switch between all branches and the current branch, ref badges, author, relative time and paged loading. The history is read from git in the desktop app's main process through a typed Ipc contract (no server part, no shell).
 - Per-directory `+add −del` totals in the git file tree (files keep their status marker and line counts).
 - Global running-subagent overview in the Agents tab: the server-wide total, then collapsible project and worktree sections (one worktree is shown inline under its project), deduplicating a job listed under several root sessions.

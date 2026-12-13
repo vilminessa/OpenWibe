@@ -67,3 +67,7 @@ The project knowledge base lives in [`docs/`](docs/OpenWibe.md) as an Obsidian v
 - The badges on the native session tabs are a DOM integration over host markup that is not a public API; they may stop appearing after an OpenCode Desktop update (the rest of the plugin keeps working).
 - External behavior has to be checked manually in the app; the automated tests cover only the pure logic.
 - The UI is available in English and Russian only.
+
+## License
+
+OpenWibe is free software released under the [GNU General Public License v3.0 or later](LICENSE) (GPL-3.0-or-later). You may redistribute it and/or modify it under the terms of the GPL as published by the Free Software Foundation.

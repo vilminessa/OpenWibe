@@ -2,6 +2,7 @@
   "name": "openwibe",
   "version": "0.1.0",
   "type": "module",
+  "license": "GPL-3.0-or-later",
   "exports": {
     "./gui-experimental": "./dist/gui-experimental.cjs"
   },
