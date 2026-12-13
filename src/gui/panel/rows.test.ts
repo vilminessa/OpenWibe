@@ -1,0 +1,189 @@
+/// <reference types="bun" />
+import { describe, expect, test } from "bun:test"
+import type { FileChange } from "../git"
+import { OUTSIDE_WORKTREE } from "../counts"
+import type { SubagentActivity } from "../subagents"
+import {
+  entryName,
+  entryPath,
+  entryRelative,
+  errorMessage,
+  groupActivities,
+  mergeWorktrees,
+  normalizeChanges,
+  projectSource,
+  sortActivities,
+  statusLetter,
+  withCurrentWorktree,
+  worktreeLabel,
+  matchChange,
+} from "./rows"
+
+function activity(jobID: string, agent?: string, description?: string, directory?: string): SubagentActivity {
+  return { jobID, parentSessionID: "parent", sessionID: `child-${jobID}`, agent, description, status: "running", directory }
+}
+
+describe("projectSource", () => {
+  test("prefers the project, then the listed project, then the directory", () => {
+    const project = { worktree: "C:/proj" }
+    const listed = { worktree: "C:/listed" }
+    expect(projectSource({ project, listedProject: listed, directory: "C:/dir" })).toBe(project)
+    expect(projectSource({ listedProject: listed, directory: "C:/dir" })).toBe(listed)
+    expect(projectSource({ directory: "C:/dir" })).toEqual({ worktree: "C:/dir" })
+    expect(projectSource({ directory: "" })).toBeUndefined()
+  })
+})
+
+describe("mergeWorktrees", () => {
+  test("keeps local first and drops duplicates by normalized path", () => {
+    expect(mergeWorktrees(["C:/proj", "C:/proj/wt-a"], ["c:\\proj", "C:/proj/wt-b"])).toEqual([
+      "C:/proj",
+      "C:/proj/wt-a",
+      "C:/proj/wt-b",
+    ])
+  })
+
+  test("drops empty entries and keeps the server's order", () => {
+    expect(mergeWorktrees([], ["C:/b", "", "C:/a"])).toEqual(["C:/b", "C:/a"])
+  })
+})
+
+describe("worktreeLabel", () => {
+  test("is relative to the root with forward slashes", () => {
+    expect(worktreeLabel("C:/proj", "C:\\proj\\worktrees\\wt-a")).toBe("worktrees/wt-a")
+  })
+
+  test("shows the root as a dot", () => {
+    expect(worktreeLabel("C:/proj/", "C:\\Proj")).toBe(".")
+  })
+
+  test("keeps a directory outside the root whole", () => {
+    expect(worktreeLabel("C:/proj", "D:\\elsewhere")).toBe("D:/elsewhere")
+  })
+})
+
+describe("withCurrentWorktree", () => {
+  test("adds the current directory when no worktree contains it", () => {
+    expect(withCurrentWorktree(["C:/proj"], "D:/elsewhere")).toEqual(["D:/elsewhere", "C:/proj"])
+  })
+
+  test("does not repeat a directory a worktree contains", () => {
+    expect(withCurrentWorktree(["C:/proj", "C:/proj/wt"], "C:/proj/wt/src")).toEqual(["C:/proj", "C:/proj/wt"])
+  })
+
+  test("is just the current directory without worktrees", () => {
+    expect(withCurrentWorktree([], "C:/proj")).toEqual(["C:/proj"])
+    expect(withCurrentWorktree([], "")).toEqual([])
+  })
+})
+
+describe("sortActivities", () => {
+  test("orders by agent, description, then job id", () => {
+    const sorted = sortActivities([
+      activity("3", "general", "b"),
+      activity("2", "general", "a"),
+      activity("4", undefined, "z"),
+      activity("1", "build", "x"),
+      activity("0", "general", "a"),
+    ])
+    expect(sorted.map((entry) => entry.jobID)).toEqual(["4", "1", "0", "2", "3"])
+  })
+
+  test("does not change the input", () => {
+    const input = [activity("b", "z"), activity("a", "a")]
+    sortActivities(input)
+    expect(input.map((entry) => entry.jobID)).toEqual(["b", "a"])
+  })
+})
+
+describe("groupActivities", () => {
+  const worktrees = ["C:/proj", "C:/proj/wt-a"]
+
+  test("files each activity under the most specific worktree", () => {
+    const groups = groupActivities(
+      [activity("root", undefined, undefined, "C:/proj/src"), activity("nested", undefined, undefined, "C:/proj/wt-a/x")],
+      worktrees,
+    )
+    expect(groups.get("C:/proj")?.map((entry) => entry.jobID)).toEqual(["root"])
+    expect(groups.get("C:/proj/wt-a")?.map((entry) => entry.jobID)).toEqual(["nested"])
+  })
+
+  test("keeps every worktree bucket and adds the outside one only when needed", () => {
+    const empty = groupActivities([], worktrees)
+    expect([...empty.keys()]).toEqual(worktrees)
+
+    const outside = groupActivities([activity("out", undefined, undefined, "D:/other")], worktrees)
+    expect(outside.get(OUTSIDE_WORKTREE)?.map((entry) => entry.jobID)).toEqual(["out"])
+  })
+
+  test("puts activities without a directory outside", () => {
+    const groups = groupActivities([activity("unknown")], worktrees)
+    expect(groups.get(OUTSIDE_WORKTREE)?.map((entry) => entry.jobID)).toEqual(["unknown"])
+  })
+})
+
+describe("entryPath", () => {
+  test("joins a relative entry with its directory", () => {
+    expect(entryPath("src", "a.ts")).toBe("src/a.ts")
+    expect(entryPath("src\\nested", "b.ts")).toBe("src/nested/b.ts")
+  })
+
+  test("keeps a path that already starts with the directory", () => {
+    expect(entryPath("src", "src/a.ts")).toBe("src/a.ts")
+    expect(entryPath("src", "src")).toBe("src")
+  })
+
+  test("returns the entry at the root", () => {
+    expect(entryPath("", "a.ts")).toBe("a.ts")
+    expect(entryPath("", ".\\a.ts")).toBe("a.ts")
+  })
+
+  test("keeps an absolute entry whole", () => {
+    expect(entryPath("src", "C:\\proj\\src\\a.ts")).toBe("C:/proj/src/a.ts")
+  })
+})
+
+describe("entryRelative", () => {
+  test("makes an absolute entry relative to its directory", () => {
+    expect(entryRelative("C:/proj", "C:/proj/src/a.ts")).toBe("src/a.ts")
+  })
+
+  test("keeps a relative entry", () => {
+    expect(entryRelative("C:/proj", "src\\a.ts")).toBe("src/a.ts")
+  })
+})
+
+describe("entryName", () => {
+  test("is the last segment", () => {
+    expect(entryName("src/a.ts")).toBe("a.ts")
+    expect(entryName("src\\nested\\")).toBe("nested")
+    expect(entryName("")).toBe("")
+  })
+})
+
+describe("normalizeChanges and matchChange", () => {
+  const change: FileChange = { status: "modified", additions: 2, deletions: 1 }
+
+  test("matches regardless of separators and case", () => {
+    const changes = normalizeChanges(new Map([["Src\\A.ts", change]]))
+    expect(matchChange(changes, "src/a.ts")).toBe(change)
+    expect(matchChange(changes, "src/b.ts")).toBeUndefined()
+  })
+})
+
+describe("statusLetter", () => {
+  test("maps each status to its letter", () => {
+    expect(statusLetter("added")).toBe("A")
+    expect(statusLetter("modified")).toBe("M")
+    expect(statusLetter("deleted")).toBe("D")
+  })
+})
+
+describe("errorMessage", () => {
+  test("reads an error, a string or a message field", () => {
+    expect(errorMessage(new Error("boom"))).toBe("boom")
+    expect(errorMessage("plain")).toBe("plain")
+    expect(errorMessage({ message: "field" })).toBe("field")
+    expect(errorMessage(42)).toBe("42")
+  })
+})

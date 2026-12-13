@@ -1,0 +1,145 @@
+import type { FileChange } from "../git"
+import { relativePath } from "../git"
+import { OUTSIDE_WORKTREE } from "../counts"
+import type { SubagentActivity } from "../subagents"
+import { matchWorktree, normalizePath } from "../worktrees"
+
+export { projectSource } from "../project"
+export type { ProjectSourceSession } from "../project"
+
+/**
+ * The worktrees known locally followed by the ones the server listed, without duplicates. Duplicates are compared
+ * by normalized path and keep the first spelling, so a local worktree is not repeated when the server lists it too.
+ */
+export function mergeWorktrees(local: readonly string[], listed: readonly string[]): string[] {
+  const merged: string[] = []
+  const seen = new Set<string>()
+  for (const directory of [...local, ...listed]) {
+    if (directory === "") continue
+    const key = normalizePath(directory)
+    if (key === "" || seen.has(key)) continue
+    seen.add(key)
+    merged.push(directory)
+  }
+  return merged
+}
+
+/**
+ * A worktree's path as the panel shows it: relative to the project root with forward slashes, `.` for the root
+ * itself, and the whole directory when it lies outside the root.
+ */
+export function worktreeLabel(root: string, directory: string): string {
+  const relative = relativePath(root, directory)
+  if (relative === undefined) return directory.replace(/\\/g, "/")
+  return relative === "" ? "." : relative
+}
+
+/**
+ * The directories a selector offers: the current directory first when no worktree contains it (e.g. a session in a
+ * sandbox the project does not list), else just the worktrees.
+ */
+export function withCurrentWorktree(worktrees: readonly string[], current: string): string[] {
+  if (current === "") return [...worktrees]
+  if (matchWorktree(current, worktrees) !== undefined) return [...worktrees]
+  return [current, ...worktrees]
+}
+
+function compare(left: string, right: string): number {
+  if (left < right) return -1
+  if (left > right) return 1
+  return 0
+}
+
+/**
+ * Activities in display order: by agent, then description, then job id. The last key makes the order total, so
+ * equal-looking activities keep a stable order between reads.
+ */
+export function sortActivities(activities: readonly SubagentActivity[]): SubagentActivity[] {
+  return [...activities].sort((left, right) => {
+    const byAgent = compare(left.agent ?? "", right.agent ?? "")
+    if (byAgent !== 0) return byAgent
+    const byDescription = compare(left.description ?? "", right.description ?? "")
+    if (byDescription !== 0) return byDescription
+    return compare(left.jobID, right.jobID)
+  })
+}
+
+/**
+ * Activities per worktree, each filed under the most specific worktree containing its directory and unmatched ones
+ * under `OUTSIDE_WORKTREE`. Every worktree gets a bucket, even an empty one; the outside bucket exists only when
+ * something is in it.
+ */
+export function groupActivities(
+  activities: readonly SubagentActivity[],
+  worktrees: readonly string[],
+): Map<string, SubagentActivity[]> {
+  const groups = new Map<string, SubagentActivity[]>()
+  for (const worktree of worktrees) groups.set(worktree, [])
+  for (const activity of activities) {
+    const matched = activity.directory === undefined ? undefined : matchWorktree(activity.directory, worktrees)
+    const bucket = matched ?? OUTSIDE_WORKTREE
+    const list = groups.get(bucket)
+    if (list === undefined) groups.set(bucket, [activity])
+    else list.push(activity)
+  }
+  return groups
+}
+
+/**
+ * Joins a directory entry's path with the directory it was listed from. Servers report entries either relative to
+ * the listed directory or relative to the workspace root; a path that already starts with the base is kept as is.
+ */
+export function entryPath(base: string, path: string): string {
+  const normalizedBase = base.replace(/\\/g, "/").replace(/^\/+|\/+$/g, "")
+  const slashed = path.replace(/\\/g, "/").replace(/^\.\//, "")
+  if (/^[a-zA-Z]:\//.test(slashed) || slashed.startsWith("/")) return slashed
+  const normalizedPath = slashed.replace(/^\/+/, "")
+  if (normalizedBase === "") return normalizedPath
+  if (normalizedPath === normalizedBase || normalizedPath.startsWith(`${normalizedBase}/`)) return normalizedPath
+  return `${normalizedBase}/${normalizedPath}`
+}
+
+/** A directory entry's path relative to the listed directory, resolving an absolute path through `relativePath`. */
+export function entryRelative(directory: string, path: string): string {
+  const relative = relativePath(directory, path)
+  return relative === undefined ? path.replace(/\\/g, "/") : relative
+}
+
+/** The last segment of a path, its display name. */
+export function entryName(path: string): string {
+  const segments = path.split(/[\\/]+/).filter((segment) => segment !== "")
+  return segments.length === 0 ? path : segments[segments.length - 1]
+}
+
+/**
+ * Changes keyed by normalized path, so a VCS path matches a tree path whatever its separators or case. `matchChange`
+ * reads the result.
+ */
+export function normalizeChanges(changes: ReadonlyMap<string, FileChange>): Map<string, FileChange> {
+  const normalized = new Map<string, FileChange>()
+  for (const [file, change] of changes) normalized.set(normalizePath(file), change)
+  return normalized
+}
+
+/** The change of a path in a map from `normalizeChanges`. */
+export function matchChange(changes: ReadonlyMap<string, FileChange>, path: string): FileChange | undefined {
+  return changes.get(normalizePath(path))
+}
+
+/** The single letter a change shows: A, M or D. */
+export function statusLetter(status: FileChange["status"]): "A" | "M" | "D" {
+  if (status === "added") return "A"
+  if (status === "deleted") return "D"
+  return "M"
+}
+
+/** A short message for an unknown thrown value, for inline error states. */
+export function errorMessage(error: unknown): string {
+  if (error instanceof Error) return error.message
+  if (typeof error === "string") return error
+  if (typeof error === "object" && error !== null && "message" in error) {
+    const message = (error as { message: unknown }).message
+    if (typeof message === "string") return message
+  }
+  return String(error)
+}

@@ -1,0 +1,147 @@
+import type { Context, MountedSession, PanelTab, SessionScreen } from "@opencode/plugin/gui"
+import { Command, MenuItem, Panel } from "@opencode/plugin/gui"
+import type { Element } from "solid-js"
+import { createSignal, Match, Show, Switch } from "solid-js"
+import { readProjectCounts } from "./counts"
+import { AgentsTabLabel, AgentsView } from "./panel/AgentsView"
+import { GitView } from "./panel/GitView"
+import { projectSource } from "./panel/rows"
+
+const PANEL = "wibe"
+const AGENTS = "agents"
+const GIT = "git"
+
+/** Opens one of the panel's tabs in the routed session, when there is one. */
+function openPanel(ctx: Context, tab: string): void {
+  const session = ctx.sessions.current()
+  if (session !== undefined) ctx.layout.open(`${ctx.id}:${tab}`, session)
+}
+
+/**
+ * The narrow-screen view of the panel: one view for the whole panel, with a small switcher between the agents and
+ * git tabs. The host passes a tab with the panel's id here, so the two views are chosen locally.
+ */
+function MobilePanel(props: { ctx: Context; session: MountedSession; screen: SessionScreen }): Element {
+  const [tab, setTab] = createSignal(AGENTS)
+  const chip = (id: string): string =>
+    `padding:0.15em 0.6em;border:1px solid ${
+      tab() === id ? "currentColor" : "rgba(127,127,127,0.4)"
+    };border-radius:999px;background:${
+      tab() === id ? "rgba(127,127,127,0.2)" : "transparent"
+    };color:inherit;font:inherit;font-size:0.85em;cursor:pointer`
+  return (
+    <div style="display:flex;flex-direction:column;height:100%;min-height:0">
+      <div style="display:flex;gap:0.25em;padding:0.5em 0.75em 0">
+        <button type="button" onClick={() => setTab(AGENTS)} style={chip(AGENTS)}>
+          {props.ctx.t("panel.agents")}
+        </button>
+        <button type="button" onClick={() => setTab(GIT)} style={chip(GIT)}>
+          {props.ctx.t("panel.git")}
+        </button>
+      </div>
+      <div style="flex:1;min-height:0;display:flex;flex-direction:column">
+        <Switch>
+          <Match when={tab() === GIT}>
+            <GitView session={props.session} screen={props.screen} />
+          </Match>
+          <Match when={tab() === AGENTS}>
+            <AgentsView session={props.session} />
+          </Match>
+        </Switch>
+      </div>
+    </div>
+  )
+}
+
+/**
+ * Registers the OpenWibe panel with its agents and git tabs, the launchers of the + menu, and the palette command
+ * that opens the agents tab. Tab objects are created once and returned unchanged, as the host requires.
+ */
+export function registerPanel(ctx: Context): void {
+  const tabs: Record<string, PanelTab> = {
+    [AGENTS]: {
+      id: AGENTS,
+      get title() {
+        return ctx.t("panel.agents")
+      },
+      label: (state) => <AgentsTabLabel ctx={ctx} session={state.session} />,
+      closable: "hover",
+    },
+    [GIT]: {
+      id: GIT,
+      get title() {
+        return ctx.t("panel.git")
+      },
+      label: () => <span>{ctx.t("panel.git")}</span>,
+      closable: "hover",
+    },
+  }
+
+  ctx.add(Panel, {
+    id: PANEL,
+    region: "side",
+    width: 380,
+    mobile: {
+      get title() {
+        return ctx.t("panel.title")
+      },
+      order: 0,
+      kind: "tab",
+      icon: "fork",
+    },
+    list: (input) => input.open.map((id) => tabs[id]).filter((tab) => tab !== undefined),
+    render: (props) => (
+      <Switch>
+        <Match when={props.tab.id === PANEL}>
+          <Show when={props.session} keyed>
+            {(session) => <MobilePanel ctx={ctx} session={session} screen={props.screen} />}
+          </Show>
+        </Match>
+        <Match when={props.tab.id === AGENTS}>
+          <Show when={props.session} keyed>
+            {(session) => <AgentsView session={session} />}
+          </Show>
+        </Match>
+        <Match when={props.tab.id === GIT}>
+          <Show when={props.session} keyed>
+            {(session) => <GitView session={session} screen={props.screen} />}
+          </Show>
+        </Match>
+      </Switch>
+    ),
+  })
+
+  ctx.add(MenuItem, (): MenuItem | undefined => {
+    const session = ctx.sessions.current()
+    if (session === undefined) return undefined
+    const total = readProjectCounts(session.server.data, projectSource(session)).total
+    return {
+      menu: "session.panel",
+      id: AGENTS,
+      title: ctx.t("panel.agents"),
+      icon: "fork",
+      description: total > 0 ? String(total) : undefined,
+      opened: ctx.layout.state(`${ctx.id}:${AGENTS}`, session) !== "closed",
+      run: () => openPanel(ctx, AGENTS),
+    }
+  })
+
+  ctx.add(MenuItem, (): MenuItem | undefined => {
+    const session = ctx.sessions.current()
+    if (session === undefined) return undefined
+    return {
+      menu: "session.panel",
+      id: GIT,
+      title: ctx.t("panel.git"),
+      icon: "branch",
+      opened: ctx.layout.state(`${ctx.id}:${GIT}`, session) !== "closed",
+      run: () => openPanel(ctx, GIT),
+    }
+  })
+
+  ctx.add(Command, () => ({
+    id: "open-panel",
+    title: ctx.t("command.openPanel"),
+    run: () => openPanel(ctx, AGENTS),
+  }))
+}
