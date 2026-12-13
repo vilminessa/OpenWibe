@@ -80,6 +80,7 @@ export function RoadmapView(props: { session: MountedSession }): JSX.Element {
   // The graph's direction and whether the stage list is unfolded under it; both reset with the tab too.
   const [orientation, setOrientation] = createSignal<GraphOrientation>("horizontal")
   const [listShown, setListShown] = createSignal(true)
+  const [graphExpanded, setGraphExpanded] = createSignal(false)
   // One selection for the graph and the list: a node opens the stage's row, a row marks its node.
   const [selectedStage, setSelectedStage] = createSignal<string>()
 
@@ -335,6 +336,14 @@ export function RoadmapView(props: { session: MountedSession }): JSX.Element {
           <button
             type="button"
             class="ow-roadmap-chip ow-roadmap-list-toggle"
+            aria-pressed={graphExpanded()}
+            onClick={() => setGraphExpanded((shown) => !shown)}
+          >
+            {graphExpanded() ? t("roadmap.collapse") : t("roadmap.expand")}
+          </button>
+          <button
+            type="button"
+            class="ow-roadmap-chip"
             aria-pressed={!listShown()}
             onClick={() => setListShown((shown) => !shown)}
           >
@@ -350,6 +359,7 @@ export function RoadmapView(props: { session: MountedSession }): JSX.Element {
           selected={selectedStage()}
           onSelect={selectStage}
           orientation={orientation()}
+          expanded={graphExpanded()}
         />
       </Show>
 

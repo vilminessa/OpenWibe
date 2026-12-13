@@ -128,6 +128,14 @@ export const ROADMAP_STYLE = `
   max-height: 360px;
 }
 
+/* Expanded: the graph pane takes most of the card and scrolls inside, instead of being capped. */
+.ow-roadmap-graph-scroll.ow-roadmap-graph-expanded {
+  flex: 1 1 auto;
+  max-height: none;
+  height: 60vh;
+  min-height: 240px;
+}
+
 .ow-roadmap-graph {
   display: block;
 }

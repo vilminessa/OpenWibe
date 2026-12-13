@@ -43,6 +43,7 @@ export function RoadmapGraph(props: {
   selected: string | undefined
   onSelect: (stageID: string) => void
   orientation?: GraphOrientation
+  expanded?: boolean
 }): JSX.Element {
   // Marker ids are per instance: the widget and the panel can show the same graph in one window.
   const markerPrefix = createUniqueId()
@@ -73,7 +74,10 @@ export function RoadmapGraph(props: {
 
   return (
     <Show when={layout().graph.nodes.length > 0}>
-      <div class="ow-roadmap-graph-scroll" data-orientation={orientation()}>
+      <div
+        class={props.expanded === true ? "ow-roadmap-graph-scroll ow-roadmap-graph-expanded" : "ow-roadmap-graph-scroll"}
+        data-orientation={orientation()}
+      >
         <svg
           class="ow-roadmap-graph"
           width={layout().width}

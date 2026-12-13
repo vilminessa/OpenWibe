@@ -66,6 +66,8 @@ export const ru: Record<MessageKey, string> = {
   "roadmap.view.list": "Список",
   "roadmap.hideList": "Скрыть список",
   "roadmap.showList": "Показать список",
+  "roadmap.expand": "Развернуть",
+  "roadmap.collapse": "Свернуть",
   "stats.tokens": "токены",
   "stats.cost": "стоимость",
   "stats.longest": "дольше всех",

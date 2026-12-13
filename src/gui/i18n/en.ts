@@ -64,6 +64,8 @@ export const en = {
   "roadmap.view.list": "List",
   "roadmap.hideList": "Hide list",
   "roadmap.showList": "Show list",
+  "roadmap.expand": "Expand",
+  "roadmap.collapse": "Collapse",
   "stats.tokens": "tokens",
   "stats.cost": "cost",
   "stats.longest": "longest",
