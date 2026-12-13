@@ -70,4 +70,4 @@ The project knowledge base lives in [`docs/`](docs/OpenWibe.md) as an Obsidian v
 
 ## License
 
-OpenWibe is free software released under the [GNU General Public License v3.0 or later](LICENSE) (GPL-3.0-or-later). You may redistribute it and/or modify it under the terms of the GPL as published by the Free Software Foundation.
+OpenWibe is free software released under the [GNU General Public License v3.0](LICENSE) (GPL-3.0-only). You may redistribute it and/or modify it under the terms of the GPL as published by the Free Software Foundation, version 3.
