@@ -18,6 +18,7 @@ import {
   statusLetter,
   treeCells,
   treeChildGuides,
+  treeEntryPath,
   withCurrentWorktree,
   worktreeLabel,
   matchChange,
@@ -57,8 +58,9 @@ describe("worktreeLabel", () => {
     expect(worktreeLabel("C:/proj", "C:\\proj\\worktrees\\wt-a")).toBe("worktrees/wt-a")
   })
 
-  test("shows the root as a dot", () => {
-    expect(worktreeLabel("C:/proj/", "C:\\Proj")).toBe(".")
+  test("names the root by its last segment instead of a dot", () => {
+    expect(worktreeLabel("C:/proj/", "C:\\Proj")).toBe("proj")
+    expect(worktreeLabel("C:\\proj", "C:/proj")).toBe("proj")
   })
 
   test("keeps a directory outside the root whole", () => {
@@ -162,6 +164,21 @@ describe("entryName", () => {
     expect(entryName("src/a.ts")).toBe("a.ts")
     expect(entryName("src\\nested\\")).toBe("nested")
     expect(entryName("")).toBe("")
+  })
+})
+
+describe("treeEntryPath", () => {
+  test("drops trailing separators and dot segments", () => {
+    expect(treeEntryPath("src\\gui\\")).toBe("src/gui")
+    expect(treeEntryPath("./src//gui/")).toBe("src/gui")
+    expect(treeEntryPath("")).toBe("")
+  })
+
+  test("keys a listed directory the same as a joined child path", () => {
+    const listed = treeEntryPath(entryPath("src", entryRelative("C:/proj", "src\\gui\\")))
+    const joined = treeEntryPath(entryPath("src", "gui"))
+    expect(listed).toBe("src/gui")
+    expect(joined).toBe(listed)
   })
 })
 

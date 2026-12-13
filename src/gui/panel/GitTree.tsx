@@ -1,5 +1,4 @@
 import type { FileSystemEntry } from "@opencode/client/promise"
-import type { FileNode, MountedSession, SessionScreen } from "@opencode/plugin/gui"
 import { createKeyed, usePlugin } from "@opencode/plugin/gui"
 import type { Element } from "solid-js"
 import { createMemo, createStore, For, onCleanup, Show } from "solid-js"
@@ -14,12 +13,11 @@ import {
   statusLetter,
   treeCells,
   treeChildGuides,
+  treeEntryPath,
 } from "./rows"
 
-/** What the tree needs: the routed session and its screen, the shown worktree and the change markers by path. */
+/** What the tree needs: the shown worktree, its change markers by path, and the selected file. */
 export interface GitTreeProps {
-  session: MountedSession
-  screen: SessionScreen
   directory: string
   changes: ReadonlyMap<string, FileChange>
   selected: string | undefined
@@ -28,39 +26,20 @@ export interface GitTreeProps {
 }
 
 /**
- * The file tree of one worktree. The routed session's own directory uses the screen's lazy workspace tree; any other
- * worktree lists directories over the client, one expanded directory at a time. Change markers come from the VCS
- * status map, matched by path.
+ * The file tree of one worktree, listed over the client one expanded directory at a time. Change markers come from
+ * the VCS status map, matched by path.
  */
 export function GitTree(props: GitTreeProps): Element {
-  const workspace = () => normalizePath(props.directory) === normalizePath(props.session.directory)
   return (
-    <Show
-      when={workspace()}
-      fallback={
-        <ApiTree
-          directory={props.directory}
-          changes={props.changes}
-          selected={props.selected}
-          onSelect={props.onSelect}
-          visible={props.visible}
-        />
-      }
-    >
-      <WorkspaceTree
-        screen={props.screen}
-        directory={props.directory}
-        changes={props.changes}
-        selected={props.selected}
-        onSelect={props.onSelect}
-        visible={props.visible}
-      />
-    </Show>
+    <ApiTree
+      directory={props.directory}
+      changes={props.changes}
+      selected={props.selected}
+      onSelect={props.onSelect}
+      visible={props.visible}
+    />
   )
 }
-
-type WorkspaceTreeApi = SessionScreen["file"]["tree"]
-type TreeProps = Omit<GitTreeProps, "session" | "screen">
 
 function changeColor(change: FileChange | undefined): string | undefined {
   if (change === undefined) return undefined
@@ -69,127 +48,13 @@ function changeColor(change: FileChange | undefined): string | undefined {
   return "#c98a00"
 }
 
-function WorkspaceTree(
-  props: TreeProps & {
-    screen: SessionScreen
-  },
-): Element {
-  const ctx = usePlugin()
-  const tree = () => props.screen.file.tree
-  createKeyed(
-    () => (props.visible ? normalizePath(props.directory) : undefined),
-    () => {
-      void tree().sync("").catch(() => undefined)
-    },
-  )
-  const list = () => tree().list("")
-  const root = () => tree().state("")
-  const retry = () => {
-    void tree().sync("", { force: true }).catch(() => undefined)
-  }
-  return (
-    <>
-      <ul class="ow-tree">
-        <For each={list()}>
-          {(node, index) => (
-            <WorkspaceNode
-              node={node}
-              guides={[]}
-              last={index() === list().length - 1}
-              tree={tree()}
-              changes={props.changes}
-              selected={props.selected}
-              onSelect={props.onSelect}
-            />
-          )}
-        </For>
-      </ul>
-      <Show when={root()?.loading === true}>
-        <TreeServiceRow guides={[]} last={root()?.error === undefined} text="…" />
-      </Show>
-      <Show when={root()?.error}>
-        {(error) => (
-          <TreeServiceRow
-            guides={[]}
-            last
-            text={`${error()} (${ctx.t("panel.retry")})`}
-            error
-            onClick={retry}
-          />
-        )}
-      </Show>
-    </>
-  )
-}
-
-function WorkspaceNode(props: {
-  node: FileNode
-  guides: readonly boolean[]
-  last: boolean
-  tree: WorkspaceTreeApi
-  changes: ReadonlyMap<string, FileChange>
-  selected: string | undefined
-  onSelect: (path: string) => void
-}): Element {
-  const state = () => props.tree.state(props.node.path)
-  const expanded = () => state()?.expanded === true
-  const toggle = () => {
-    if (expanded()) props.tree.collapse(props.node.path)
-    else props.tree.expand(props.node.path)
-  }
-  const change = () => matchChange(props.changes, props.node.path)
-  const children = () => props.tree.list(props.node.path)
-  const childGuides = () => treeChildGuides(props.guides, props.last)
-  return (
-    <li class="ow-tree-item">
-      <TreeRow
-        guides={props.guides}
-        last={props.last}
-        name={props.node.name}
-        type={props.node.type}
-        expanded={expanded()}
-        active={props.selected === props.node.path}
-        change={change()}
-        onClick={props.node.type === "directory" ? toggle : () => props.onSelect(props.node.path)}
-      />
-      <Show when={props.node.type === "directory" && expanded()}>
-        <Show when={state()?.loading === true}>
-          <TreeServiceRow
-            guides={childGuides()}
-            last={state()?.error === undefined && children().length === 0}
-            text="…"
-          />
-        </Show>
-        <Show when={state()?.error}>
-          {(error) => <TreeServiceRow guides={childGuides()} last={children().length === 0} text={error()} error />}
-        </Show>
-        <ul class="ow-tree">
-          <For each={children()}>
-            {(child, index) => (
-              <WorkspaceNode
-                node={child}
-                guides={childGuides()}
-                last={index() === children().length - 1}
-                tree={props.tree}
-                changes={props.changes}
-                selected={props.selected}
-                onSelect={props.onSelect}
-              />
-            )}
-          </For>
-        </ul>
-      </Show>
-    </li>
-  )
-}
-
 interface DirectoryState {
   entries?: readonly FileSystemEntry[]
   loading?: boolean
   error?: string
 }
 
-function ApiTree(props: TreeProps): Element {
+function ApiTree(props: GitTreeProps): Element {
   const ctx = usePlugin()
   const [cache, setCache] = createStore<Record<string, DirectoryState>>({})
   const [expanded, setExpanded] = createStore<Record<string, boolean>>({})
@@ -198,8 +63,13 @@ function ApiTree(props: TreeProps): Element {
 
   const key = (path: string) => `${normalizePath(props.directory)}\n${path}`
 
-  const load = (directory: string, path: string): void => {
-    const cacheKey = `${normalizePath(directory)}\n${path}`
+  /** The path of an entry listed under `base`, relative to the shown worktree and trimmed of trailing separators. */
+  const entryKey = (base: string, path: string): string =>
+    treeEntryPath(entryPath(base, entryRelative(props.directory, path)))
+
+  const load = (path: string): void => {
+    const directory = props.directory
+    const cacheKey = key(path)
     if (cache[cacheKey]?.entries !== undefined || cache[cacheKey]?.loading === true) return
     setCache((state) => {
       state[cacheKey] = { loading: true, error: undefined }
@@ -222,8 +92,8 @@ function ApiTree(props: TreeProps): Element {
 
   createKeyed(
     () => (props.visible ? props.directory : undefined),
-    (directory) => {
-      load(directory, "")
+    () => {
+      load("")
     },
     { equals: (previous, next) => normalizePath(previous) === normalizePath(next) },
   )
@@ -243,7 +113,8 @@ function ApiTree(props: TreeProps): Element {
       if (entries === undefined) return
       entries.forEach((entry, index) => {
         const last = index === entries.length - 1
-        const full = entryPath(path, entryRelative(props.directory, entry.path))
+        const full = entryKey(path, entry.path)
+        if (full === "") return
         result.push({ path: full, name: entryName(full), type: entry.type, guides, last })
         if (entry.type === "directory" && expanded[key(full)] === true) visit(full, treeChildGuides(guides, last))
       })
@@ -263,7 +134,7 @@ function ApiTree(props: TreeProps): Element {
     setExpanded((state) => {
       state[cacheKey] = true
     })
-    load(props.directory, path)
+    load(path)
   }
 
   const root = () => cache[key("")]
@@ -293,10 +164,18 @@ function ApiTree(props: TreeProps): Element {
         }}
       </For>
       <Show when={root()?.loading === true}>
-        <TreeServiceRow guides={[]} last={false} text="…" />
+        <TreeServiceRow guides={[]} last={root()?.error === undefined} text="…" />
       </Show>
       <Show when={root()?.error}>
-        {(error) => <TreeServiceRow guides={[]} last={true} text={error()} error />}
+        {(error) => (
+          <TreeServiceRow
+            guides={[]}
+            last
+            text={`${error()} (${ctx.t("panel.retry")})`}
+            error
+            onClick={() => load("")}
+          />
+        )}
       </Show>
     </div>
   )

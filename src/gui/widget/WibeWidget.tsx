@@ -1,7 +1,8 @@
-import type { MountedSession, Mutable, Persisted, SessionScreen } from "@opencode/plugin/gui"
+import type { MountedSession, Mutable, Persisted } from "@opencode/plugin/gui"
 import { usePlugin } from "@opencode/plugin/gui"
 import type { Element as SolidElement } from "solid-js"
 import { createEffect, createMemo, createSignal, Match, onCleanup, Show, Switch } from "solid-js"
+import { SubagentBadge } from "../components/SubagentBadge"
 import { readProjectCounts } from "../counts"
 import { AgentsView } from "../panel/AgentsView"
 import { GitView } from "../panel/GitView"
@@ -45,7 +46,6 @@ export function WibeWidget(props: { widget: Persisted<WidgetState, WidgetState> 
   const collapsed = () => state().collapsed
   const tab = () => state().tab
   const session = (): MountedSession | undefined => ctx.sessions.current()
-  const screen = (): SessionScreen | undefined => ctx.screen.current()
 
   // The pill's count covers the whole project, like the titlebar counter; it follows the server's synced data.
   const total = createMemo(() => {
@@ -254,6 +254,7 @@ export function WibeWidget(props: { widget: Persisted<WidgetState, WidgetState> 
                 onClick={() => showTab("agents")}
               >
                 {ctx.t("panel.agents")}
+                <SubagentBadge count={total()} compact />
               </button>
               <button
                 type="button"
@@ -286,13 +287,7 @@ export function WibeWidget(props: { widget: Persisted<WidgetState, WidgetState> 
                 {(current) => (
                   <Switch>
                     <Match when={tab() === "git"}>
-                      <Show
-                        when={screen()}
-                        keyed
-                        fallback={<p class="ow-widget-state">{ctx.t("widget.loading")}</p>}
-                      >
-                        {(shown) => <GitView session={current} screen={shown} />}
-                      </Show>
+                      <GitView session={current} />
                     </Match>
                     <Match when={tab() === "agents"}>
                       <AgentsView session={current} />

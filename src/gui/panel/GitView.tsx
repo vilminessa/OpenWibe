@@ -1,4 +1,4 @@
-import type { MountedSession, SessionScreen } from "@opencode/plugin/gui"
+import type { MountedSession } from "@opencode/plugin/gui"
 import { createKeyed, createLatest, usePlugin } from "@opencode/plugin/gui"
 import type { Element } from "solid-js"
 import { createMemo, createSignal, For, Match, Show, Switch } from "solid-js"
@@ -25,7 +25,7 @@ function statusColor(status: FileChange["status"]): string {
  * file's change. Statuses and directory listings load only while the tab is visible; quick worktree switches are
  * debounced, so only the last choice is requested.
  */
-export function GitView(props: { session: MountedSession; screen: SessionScreen }): Element {
+export function GitView(props: { session: MountedSession }): Element {
   const ctx = usePlugin()
   const panel = useOptionalPanel()
   // Outside a panel, such as in the floating widget, the view is shown whenever it renders.
@@ -198,26 +198,21 @@ export function GitView(props: { session: MountedSession; screen: SessionScreen 
             onClick={retryStatuses}
           />
         </Show>
-        <Switch
-          fallback={
-            <GitTree
-              session={props.session}
-              screen={props.screen}
-              directory={selected()}
-              changes={changes()}
-              selected={selectedFile()}
-              onSelect={setSelectedFile}
-              visible={visible()}
-            />
-          }
-        >
+        <Switch>
           <Match when={!failed() && statusResult() === undefined && waiting()}>
             <p style={`margin:0;${muted}`}>{ctx.t("panel.loading")}</p>
           </Match>
-          <Match when={!failed() && changes().size === 0}>
+          <Match when={!failed() && !waiting() && changes().size === 0}>
             <p style={`margin:0;${muted}`}>{ctx.t("noChanges")}</p>
           </Match>
         </Switch>
+        <GitTree
+          directory={selected()}
+          changes={changes()}
+          selected={selectedFile()}
+          onSelect={setSelectedFile}
+          visible={visible()}
+        />
       </div>
 
       <Show when={selectedFile()}>

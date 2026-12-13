@@ -70,6 +70,9 @@ export const STYLE = `
 }
 
 .ow-widget-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   border: 0;
   border-radius: 999px;
   padding: 2px 9px;

@@ -25,13 +25,13 @@ export function mergeWorktrees(local: readonly string[], listed: readonly string
 }
 
 /**
- * A worktree's path as the panel shows it: relative to the project root with forward slashes, `.` for the root
- * itself, and the whole directory when it lies outside the root.
+ * A worktree's path as the panel shows it: relative to the project root with forward slashes, the root's own name
+ * for the root itself, and the whole directory when it lies outside the root.
  */
 export function worktreeLabel(root: string, directory: string): string {
   const relative = relativePath(root, directory)
   if (relative === undefined) return directory.replace(/\\/g, "/")
-  return relative === "" ? "." : relative
+  return relative === "" ? entryName(root) : relative
 }
 
 /**
@@ -109,6 +109,18 @@ export function entryRelative(directory: string, path: string): string {
 export function entryName(path: string): string {
   const segments = path.split(/[\\/]+/).filter((segment) => segment !== "")
   return segments.length === 0 ? path : segments[segments.length - 1]
+}
+
+/**
+ * A path as the tree keys it: forward slashes, no `.` segments and no duplicate or trailing separators. A listed
+ * directory's `src\gui\` and a joined `src/gui` then name the same node, and expanding it requests `src/gui`.
+ */
+export function treeEntryPath(path: string): string {
+  return path
+    .replace(/\\/g, "/")
+    .split("/")
+    .filter((segment) => segment !== "" && segment !== ".")
+    .join("/")
 }
 
 /**

@@ -1,4 +1,4 @@
-import type { Context, MountedSession, PanelTab, SessionScreen } from "@opencode/plugin/gui"
+import type { Context, MountedSession, PanelTab } from "@opencode/plugin/gui"
 import { Command, MenuItem, Panel, Style } from "@opencode/plugin/gui"
 import type { Element } from "solid-js"
 import { createSignal, Match, Show, Switch } from "solid-js"
@@ -22,7 +22,7 @@ function openPanel(ctx: Context, tab: string): void {
  * The narrow-screen view of the panel: one view for the whole panel, with a small switcher between the agents and
  * git tabs. The host passes a tab with the panel's id here, so the two views are chosen locally.
  */
-function MobilePanel(props: { ctx: Context; session: MountedSession; screen: SessionScreen }): Element {
+function MobilePanel(props: { ctx: Context; session: MountedSession }): Element {
   const [tab, setTab] = createSignal(AGENTS)
   const chip = (id: string): string =>
     `padding:0.15em 0.6em;border:1px solid ${
@@ -43,7 +43,7 @@ function MobilePanel(props: { ctx: Context; session: MountedSession; screen: Ses
       <div style="flex:1;min-height:0;display:flex;flex-direction:column">
         <Switch>
           <Match when={tab() === GIT}>
-            <GitView session={props.session} screen={props.screen} />
+            <GitView session={props.session} />
           </Match>
           <Match when={tab() === AGENTS}>
             <AgentsView session={props.session} />
@@ -96,7 +96,7 @@ export function registerPanel(ctx: Context): void {
       <Switch>
         <Match when={props.tab.id === PANEL}>
           <Show when={props.session} keyed>
-            {(session) => <MobilePanel ctx={ctx} session={session} screen={props.screen} />}
+            {(session) => <MobilePanel ctx={ctx} session={session} />}
           </Show>
         </Match>
         <Match when={props.tab.id === AGENTS}>
@@ -106,7 +106,7 @@ export function registerPanel(ctx: Context): void {
         </Match>
         <Match when={props.tab.id === GIT}>
           <Show when={props.session} keyed>
-            {(session) => <GitView session={session} screen={props.screen} />}
+            {(session) => <GitView session={session} />}
           </Show>
         </Match>
       </Switch>
