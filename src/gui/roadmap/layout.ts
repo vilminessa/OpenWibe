@@ -36,6 +36,9 @@ export interface NodeMetrics {
 /** The smallest bend a curve keeps, so an edge between close nodes still reads as a curve. */
 const MIN_BEND = 16
 
+/** How many barycenter sweeps the row ordering runs, alternating top-down and bottom-up. */
+const SWEEPS = 4
+
 /** One stage placed on the graph: its layer (column) and its row inside that layer. */
 export interface GraphNode {
   stage: RoadmapStage
@@ -122,10 +125,74 @@ function layoutLayers(
 }
 
 /**
- * Lays the roadmap out as a graph. Nodes are ordered by layer and then by `sortStages`, and each layer's nodes are
- * numbered by row from that order. A dependency on a stage the roadmap does not define is ignored, so it draws no
- * edge. Inside one phase (stages without a phase count as one group), neighbouring stages in `sortStages` order are
- * joined by a `sequence` edge, unless the later one already depends on the earlier one and the solid edge says it.
+ * Orders the nodes of every layer to keep edges short and crossing as little as possible: a barycenter sweep, where
+ * a node moves to the average row of its neighbours in the adjacent layer (dependencies when sweeping down, the
+ * stages depending on it when sweeping up), alternating top-down and bottom-up for a few passes. Ties keep the
+ * `sortStages` order, so the result is deterministic; a node with no neighbour in the swept layer goes after the
+ * ones that have one, in that same order, which parks isolated stages at the end of their layer.
+ */
+function orderRows(
+  byLayer: Map<number, RoadmapStage[]>,
+  dependencies: ReadonlyMap<string, readonly string[]>,
+  ordered: readonly RoadmapStage[],
+): void {
+  const tie = new Map<string, number>()
+  ordered.forEach((stage, index) => tie.set(stage.id, index))
+  const dependents = new Map<string, string[]>()
+  for (const stage of ordered) dependents.set(stage.id, [])
+  for (const stage of ordered) {
+    for (const dependency of dependencies.get(stage.id) ?? []) dependents.get(dependency)?.push(stage.id)
+  }
+
+  let maxLayer = -1
+  for (const layer of byLayer.keys()) maxLayer = Math.max(maxLayer, layer)
+
+  for (let sweep = 0; sweep < SWEEPS; sweep += 1) {
+    const downward = sweep % 2 === 0
+    const step = downward ? 1 : -1
+    const first = downward ? 1 : maxLayer - 1
+    const last = downward ? maxLayer : 0
+    for (let layer = first; downward ? layer <= last : layer >= last; layer += step) {
+      const group = byLayer.get(layer)
+      if (group === undefined || group.length < 2) continue
+      const reference = byLayer.get(layer - step)
+      if (reference === undefined) continue
+      const position = new Map<string, number>()
+      reference.forEach((stage, index) => position.set(stage.id, index))
+      const neighbours = downward ? dependencies : dependents
+      const barycenter = new Map<string, number>()
+      for (const stage of group) {
+        let sum = 0
+        let count = 0
+        for (const id of neighbours.get(stage.id) ?? []) {
+          const at = position.get(id)
+          if (at === undefined) continue
+          sum += at
+          count += 1
+        }
+        if (count > 0) barycenter.set(stage.id, sum / count)
+      }
+      group.sort((left, right) => {
+        const leftAt = barycenter.get(left.id)
+        const rightAt = barycenter.get(right.id)
+        if (leftAt === undefined || rightAt === undefined) {
+          if (leftAt !== undefined) return -1
+          if (rightAt !== undefined) return 1
+        } else if (leftAt !== rightAt) {
+          return leftAt - rightAt
+        }
+        return (tie.get(left.id) ?? 0) - (tie.get(right.id) ?? 0)
+      })
+    }
+  }
+}
+
+/**
+ * Lays the roadmap out as a graph. Nodes are placed in layers by their dependencies and ordered inside each layer
+ * by a barycenter sweep, so edges stay short and cross as little as possible; each layer's nodes are numbered by
+ * row from that order. A dependency on a stage the roadmap does not define is ignored, so it draws no edge. Inside
+ * one phase (stages without a phase count as one group), neighbouring stages in `sortStages` order are joined by a
+ * `sequence` edge, unless the later one already depends on the earlier one and the solid edge says it.
  */
 export function buildGraph(stages: readonly RoadmapStage[]): RoadmapGraph {
   const ordered = sortStages(stages)
@@ -141,6 +208,7 @@ export function buildGraph(stages: readonly RoadmapStage[]): RoadmapGraph {
     if (group === undefined) byLayer.set(layer, [stage])
     else group.push(stage)
   }
+  orderRows(byLayer, dependencies, ordered)
   const nodes: GraphNode[] = []
   let rows = 0
   let maxLayer = -1

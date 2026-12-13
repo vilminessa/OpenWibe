@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test"
 import type { GraphEdge, GraphNode, NodeBox } from "./layout"
 import { buildGraph, edgePath, graphIssues, graphSize, nodeBox } from "./layout"
 import type { RoadmapStage } from "./model"
+import { sortStages } from "./progress"
 
 function stage(id: string, extra: Partial<RoadmapStage> = {}): RoadmapStage {
   return { id, title: id, status: "planned", order: 0, updatedAt: "t", ...extra }
@@ -23,6 +24,42 @@ function placed(graph: ReturnType<typeof buildGraph>): [string, number, number][
 
 function kind(graph: ReturnType<typeof buildGraph>, kind: GraphEdge["kind"]): GraphEdge[] {
   return graph.edges.filter((edge) => edge.kind === kind)
+}
+
+/** How many pairs of dependency edges cross, counted from the rows of the nodes they join. */
+function crossings(graph: ReturnType<typeof buildGraph>): number {
+  const row = new Map(graph.nodes.map((node) => [node.stage.id, node.row]))
+  const layer = new Map(graph.nodes.map((node) => [node.stage.id, node.layer]))
+  const depends = kind(graph, "depends")
+  let count = 0
+  for (let left = 0; left < depends.length; left += 1) {
+    for (let right = left + 1; right < depends.length; right += 1) {
+      const a = depends[left]
+      const b = depends[right]
+      // Only edges spanning the same two layers can cross each other.
+      if (layer.get(a.from) !== layer.get(b.from) || layer.get(a.to) !== layer.get(b.to)) continue
+      const aFrom = row.get(a.from) ?? 0
+      const aTo = row.get(a.to) ?? 0
+      const bFrom = row.get(b.from) ?? 0
+      const bTo = row.get(b.to) ?? 0
+      if ((aFrom - bFrom) * (aTo - bTo) < 0) count += 1
+    }
+  }
+  return count
+}
+
+/** The crossings of the plain layout that just stacks each layer in `sortStages` order, for comparison. */
+function sortedCrossings(stages: readonly RoadmapStage[], graph: ReturnType<typeof buildGraph>): number {
+  const layer = new Map(graph.nodes.map((node) => [node.stage.id, node.layer]))
+  const rows = new Map<number, number>()
+  const nodes: GraphNode[] = []
+  for (const stage of sortStages(stages)) {
+    const at = layer.get(stage.id) ?? 0
+    const row = rows.get(at) ?? 0
+    rows.set(at, row + 1)
+    nodes.push({ stage, layer: at, row })
+  }
+  return crossings({ ...graph, nodes })
 }
 
 describe("buildGraph", () => {
@@ -98,6 +135,49 @@ describe("buildGraph", () => {
     expect(placed(graph)).toEqual([
       ["working", 0, 0],
       ["planned", 0, 1],
+    ])
+  })
+
+  test("reorders a layer so dependency edges stop crossing", () => {
+    // In sortStages order the two edges C->B and D->A cross: B sits below A while C sits above D.
+    const stages = [
+      stage("a", { order: 0 }),
+      stage("b", { order: 1 }),
+      stage("c", { order: 2, dependsOn: ["b"] }),
+      stage("d", { order: 3, dependsOn: ["a"] }),
+    ]
+    const graph = buildGraph(stages)
+    const rows = new Map(graph.nodes.map((node) => [node.stage.id, node.row]))
+    expect(sortedCrossings(stages, graph)).toBe(1)
+    expect(crossings(graph)).toBe(0)
+    expect(rows.get("d")).toBe(0)
+    expect(rows.get("c")).toBe(1)
+  })
+
+  test("lays the same stages out the same way every time", () => {
+    const stages = [
+      stage("a", { order: 0 }),
+      stage("b", { order: 1 }),
+      stage("c", { order: 2, dependsOn: ["b"] }),
+      stage("d", { order: 3, dependsOn: ["a"] }),
+    ]
+    expect(buildGraph(stages)).toEqual(buildGraph(stages))
+    // sortStages is a total order, so the order of the input array does not leak into the layout either.
+    expect(buildGraph([...stages].reverse())).toEqual(buildGraph(stages))
+  })
+
+  test("keeps isolated stages at the end of their layer", () => {
+    const graph = buildGraph([
+      stage("loner", { order: 0 }),
+      stage("a", { order: 1 }),
+      stage("b", { order: 2, dependsOn: ["a"] }),
+      stage("other", { order: 3 }),
+    ])
+    expect(placed(graph)).toEqual([
+      ["a", 0, 0],
+      ["loner", 0, 1],
+      ["other", 0, 2],
+      ["b", 1, 0],
     ])
   })
 
