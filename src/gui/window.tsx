@@ -3,6 +3,7 @@ import type { definition } from "./definition"
 
 import { registerCounter } from "./register-counter"
 import { registerPanel } from "./register-panel"
+import { registerTabBadges } from "./tab-badges"
 import { registerWidget } from "./register-widget"
 
 /**
@@ -12,4 +13,5 @@ export const setup: Plugin.Setup<typeof definition> = (ctx) => {
   registerWidget(ctx)
   registerCounter(ctx)
   registerPanel(ctx)
+  registerTabBadges(ctx)
 }

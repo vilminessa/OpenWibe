@@ -2,7 +2,7 @@ import type { FileChange } from "../git"
 import { relativePath } from "../git"
 import { OUTSIDE_WORKTREE } from "../counts"
 import type { SubagentActivity } from "../subagents"
-import { matchWorktree, normalizePath } from "../worktrees"
+import { isPathInside, matchWorktree, normalizePath } from "../worktrees"
 
 export { projectSource } from "../project"
 export type { ProjectSourceSession } from "../project"
@@ -32,6 +32,19 @@ export function worktreeLabel(root: string, directory: string): string {
   const relative = relativePath(root, directory)
   if (relative === undefined) return directory.replace(/\\/g, "/")
   return relative === "" ? entryName(root) : relative
+}
+
+/**
+ * The worktree or directory an activity runs in, as an agent row shows it: relative to the project root when the
+ * directory lies inside it (the root's own name for the root itself), the last segments of a directory outside it,
+ * and nothing when the activity's directory is unknown.
+ */
+export function activityLabel(root: string, activity: SubagentActivity): string | undefined {
+  const directory = activity.directory
+  if (directory === undefined || directory === "") return undefined
+  if (isPathInside(root, directory)) return worktreeLabel(root, directory)
+  const segments = directory.split(/[\\/]+/).filter((segment) => segment !== "")
+  return segments.slice(-2).join("/")
 }
 
 /**
@@ -175,6 +188,27 @@ export function statusLetter(status: FileChange["status"]): "A" | "M" | "D" {
   if (status === "added") return "A"
   if (status === "deleted") return "D"
   return "M"
+}
+
+/**
+ * The values a change counter shows after an update: the next value, and the previous one while it animates out.
+ * There is nothing to animate when the value did not change or was not shown before. A previous value of zero is
+ * returned like any other; the counter draws nothing for zero, so it drops that leaving layer itself.
+ */
+export function deltaTransition(
+  previous: number | undefined,
+  next: number,
+): { shown: number; leaving: number | undefined } {
+  if (previous === undefined || previous === next) return { shown: next, leaving: undefined }
+  return { shown: next, leaving: previous }
+}
+
+/**
+ * Whether a change counter must reset instead of animating: the identity of what it counts (a row's path) changed,
+ * so its previous value belongs to another item and must not fly out of this one. The first identity is not a reset.
+ */
+export function shouldReset(previousIdentity: string | undefined, nextIdentity: string): boolean {
+  return previousIdentity !== undefined && previousIdentity !== nextIdentity
 }
 
 /** One cell of a tree row's gutter: a continuing ancestor line, an empty gap, or the row's own elbow. */

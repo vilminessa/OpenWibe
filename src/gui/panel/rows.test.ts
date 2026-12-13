@@ -4,6 +4,8 @@ import type { FileChange } from "../git"
 import { OUTSIDE_WORKTREE } from "../counts"
 import type { SubagentActivity } from "../subagents"
 import {
+  activityLabel,
+  deltaTransition,
   diffLineKind,
   diffLines,
   directoryTotals,
@@ -15,6 +17,7 @@ import {
   mergeWorktrees,
   normalizeChanges,
   projectSource,
+  shouldReset,
   sortActivities,
   statusLetter,
   treeCells,
@@ -66,6 +69,33 @@ describe("worktreeLabel", () => {
 
   test("keeps a directory outside the root whole", () => {
     expect(worktreeLabel("C:/proj", "D:\\elsewhere")).toBe("D:/elsewhere")
+  })
+})
+
+describe("activityLabel", () => {
+  test("shows a directory inside the root relative to it", () => {
+    expect(activityLabel("C:/proj", activity("a", undefined, undefined, "C:\\proj\\worktrees\\wt-a\\src"))).toBe(
+      "worktrees/wt-a/src",
+    )
+  })
+
+  test("names the root itself instead of a dot", () => {
+    expect(activityLabel("C:/proj", activity("a", undefined, undefined, "C:/proj"))).toBe("proj")
+    expect(activityLabel("C:\\proj\\", activity("a", undefined, undefined, "C:/Proj"))).toBe("proj")
+  })
+
+  test("shortens a directory outside the root to its last segments", () => {
+    expect(activityLabel("C:/proj", activity("a", undefined, undefined, "B:/elsewhere/deep/dir"))).toBe("deep/dir")
+    expect(activityLabel("C:/proj", activity("a", undefined, undefined, "D:/elsewhere"))).toBe("D:/elsewhere")
+  })
+
+  test("does not treat a sibling with the same prefix as inside the root", () => {
+    expect(activityLabel("C:/proj", activity("a", undefined, undefined, "C:/proj-other/src"))).toBe("proj-other/src")
+  })
+
+  test("has nothing to show without a directory", () => {
+    expect(activityLabel("C:/proj", activity("a"))).toBeUndefined()
+    expect(activityLabel("C:/proj", activity("a", undefined, undefined, ""))).toBeUndefined()
   })
 })
 
@@ -242,6 +272,32 @@ describe("statusLetter", () => {
     expect(statusLetter("added")).toBe("A")
     expect(statusLetter("modified")).toBe("M")
     expect(statusLetter("deleted")).toBe("D")
+  })
+})
+
+describe("deltaTransition", () => {
+  test("an unchanged or first value leaves nothing to animate", () => {
+    expect(deltaTransition(undefined, 3)).toEqual({ shown: 3, leaving: undefined })
+    expect(deltaTransition(3, 3)).toEqual({ shown: 3, leaving: undefined })
+  })
+
+  test("a changed value shows the next one and leaves the previous one", () => {
+    expect(deltaTransition(3, 5)).toEqual({ shown: 5, leaving: 3 })
+    expect(deltaTransition(5, 3)).toEqual({ shown: 3, leaving: 5 })
+  })
+
+  test("zero is a leaving value too, though the counter does not draw it", () => {
+    expect(deltaTransition(0, 0)).toEqual({ shown: 0, leaving: undefined })
+    expect(deltaTransition(0, 4)).toEqual({ shown: 4, leaving: 0 })
+    expect(deltaTransition(4, 0)).toEqual({ shown: 0, leaving: 4 })
+  })
+})
+
+describe("shouldReset", () => {
+  test("resets only when a known identity changes", () => {
+    expect(shouldReset(undefined, "src/a.ts")).toBe(false)
+    expect(shouldReset("src/a.ts", "src/a.ts")).toBe(false)
+    expect(shouldReset("src/a.ts", "src/b.ts")).toBe(true)
   })
 })
 

@@ -5,6 +5,7 @@ import { createMemo, Index, onCleanup, Show } from "solid-js"
 import { createStore } from "solid-js/store"
 import type { FileChange } from "../git"
 import { normalizePath } from "../worktrees"
+import { AnimatedChange } from "./AnimatedChange"
 import type { ChangeTotals } from "./rows"
 import {
   directoryTotals,
@@ -141,6 +142,7 @@ function ApiTree(props: GitTreeProps): JSX.Element {
           const state = () => cache[key(row().path)]
           return (
             <TreeRow
+              identity={row().path}
               guides={row().guides}
               last={row().last}
               name={row().name}
@@ -223,6 +225,7 @@ export function TreeServiceRow(props: {
 }
 
 function TreeRow(props: {
+  identity: string
   guides: readonly boolean[]
   last: boolean
   name: string
@@ -271,24 +274,36 @@ function TreeRow(props: {
           {(change) => (
             <>
               <span class="ow-tree-change-letter">{statusLetter(change().status)}</span>
-              <span class="ow-tree-change-count ow-tree-change-add">
-                {change().additions > 0 ? `+${change().additions}` : ""}
-              </span>
-              <span class="ow-tree-change-count ow-tree-change-del">
-                {change().deletions > 0 ? `−${change().deletions}` : ""}
-              </span>
+              <AnimatedChange
+                value={change().additions}
+                identity={props.identity}
+                prefix="+"
+                class="ow-tree-change-count ow-tree-change-add"
+              />
+              <AnimatedChange
+                value={change().deletions}
+                identity={props.identity}
+                prefix="−"
+                class="ow-tree-change-count ow-tree-change-del"
+              />
             </>
           )}
         </Show>
         <Show when={totals()}>
           {(value) => (
             <span class="ow-tree-change-total">
-              <span class="ow-tree-change-count ow-tree-change-add">
-                {value().additions > 0 ? `+${value().additions}` : ""}
-              </span>
-              <span class="ow-tree-change-count ow-tree-change-del">
-                {value().deletions > 0 ? `−${value().deletions}` : ""}
-              </span>
+              <AnimatedChange
+                value={value().additions}
+                identity={props.identity}
+                prefix="+"
+                class="ow-tree-change-count ow-tree-change-add"
+              />
+              <AnimatedChange
+                value={value().deletions}
+                identity={props.identity}
+                prefix="−"
+                class="ow-tree-change-count ow-tree-change-del"
+              />
             </span>
           )}
         </Show>

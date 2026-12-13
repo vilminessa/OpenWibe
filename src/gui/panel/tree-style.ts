@@ -202,6 +202,75 @@ export const TREE_STYLE = `
   opacity: 0.6;
 }
 
+/* An animated change counter: the placeholder holds the width, the layers share its cell. */
+.ow-delta {
+  position: relative;
+  display: inline-grid;
+  justify-items: end;
+  font-variant-numeric: tabular-nums;
+}
+
+.ow-delta-placeholder,
+.ow-delta-layer {
+  grid-area: 1 / 1;
+  justify-self: end;
+  white-space: nowrap;
+}
+
+.ow-delta-placeholder {
+  visibility: hidden;
+}
+
+.ow-delta-entering {
+  animation: ow-delta-in 220ms ease-out;
+  transform-origin: center;
+}
+
+.ow-delta-leaving {
+  position: absolute;
+  top: 0;
+  inset-inline-end: 0;
+  animation: ow-delta-out 240ms ease-out forwards;
+  pointer-events: none;
+}
+
+@keyframes ow-delta-out {
+  from {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-7px);
+  }
+}
+
+@keyframes ow-delta-in {
+  0% {
+    opacity: 0.2;
+    transform: scale(0.85);
+  }
+  60% {
+    opacity: 1;
+    transform: scale(1.06);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ow-delta-entering,
+  .ow-delta-leaving {
+    animation: none;
+  }
+
+  /* Without its animation the old value would sit on top of the new one until the timer clears it. */
+  .ow-delta-leaving {
+    display: none;
+  }
+}
+
 .ow-tree-row-service {
   cursor: default;
   font-size: 0.85em;

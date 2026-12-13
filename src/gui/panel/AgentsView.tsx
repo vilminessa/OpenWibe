@@ -1,12 +1,12 @@
 import type { Context, MountedSession } from "@opencode/plugin/gui"
 import { createKeyed, usePlugin } from "@opencode/plugin/gui"
 import type { JSX } from "solid-js"
-import { createMemo, For, Show } from "solid-js"
+import { createEffect, createMemo, For, Show } from "solid-js"
 import { SubagentBadge } from "../components/SubagentBadge"
 import { OUTSIDE_WORKTREE, projectCounts, readProjectCounts } from "../counts"
 import type { SubagentActivity } from "../subagents"
 import { normalizePath } from "../worktrees"
-import { errorMessage, groupActivities, projectSource, sortActivities, worktreeLabel } from "./rows"
+import { activityLabel, errorMessage, groupActivities, projectSource, sortActivities, worktreeLabel } from "./rows"
 import { createSyncRetries } from "./sync-retry"
 import { useOptionalPanel } from "./use-panel"
 import { useWorktrees } from "./use-worktrees"
@@ -54,6 +54,23 @@ export function AgentsView(props: { session: MountedSession }): JSX.Element {
   const root = () => props.session.project?.worktree ?? props.session.directory
   const requested = new Set<string>()
   const retries = createSyncRetries()
+
+  // A subagent's child session may not be in the store yet, so its activity has no directory and falls outside every
+  // worktree. Ask the Data API for each such session once; a failure forgets it, so the next data event retries, and
+  // a client without the sync API is left alone. No polling: the store's own updates re-run this.
+  const synced = new Set<string>()
+  createEffect(() => {
+    const session = props.session.server.data.session
+    const sync = session.sync
+    if (typeof sync !== "function") return
+    for (const activity of activities()) {
+      if (activity.directory !== undefined || synced.has(activity.sessionID)) continue
+      synced.add(activity.sessionID)
+      void sync.call(session, activity.sessionID).catch(() => {
+        synced.delete(activity.sessionID)
+      })
+    }
+  })
 
   // The branch of each worktree is read from synced VCS data; ask for it once per worktree while the tab is shown.
   createKeyed(
@@ -136,7 +153,7 @@ export function AgentsView(props: { session: MountedSession }): JSX.Element {
             <span>{ctx.t("panel.outside")}</span>
             <SubagentBadge count={outside().length} compact />
           </div>
-          <ActivityList session={props.session} activities={outside()} />
+          <ActivityList session={props.session} root={root()} activities={outside()} />
         </section>
       </Show>
     </div>
@@ -167,13 +184,17 @@ function WorktreeSection(props: {
         </span>
       </div>
       <Show when={props.activities.length > 0}>
-        <ActivityList session={props.session} activities={props.activities} />
+        <ActivityList session={props.session} root={props.root} activities={props.activities} />
       </Show>
     </section>
   )
 }
 
-function ActivityList(props: { session: MountedSession; activities: readonly SubagentActivity[] }): JSX.Element {
+function ActivityList(props: {
+  session: MountedSession
+  root: string
+  activities: readonly SubagentActivity[]
+}): JSX.Element {
   const ctx = usePlugin()
   return (
     <ul style="list-style:none;margin:0;padding:0 0 0 0.75em;display:flex;flex-direction:column;gap:0.1em">
@@ -191,6 +212,16 @@ function ActivityList(props: { session: MountedSession; activities: readonly Sub
                 <span style={`${muted};overflow:hidden;text-overflow:ellipsis;white-space:nowrap`}>
                   {activity.description}
                 </span>
+              </Show>
+              <Show when={activityLabel(props.root, activity)}>
+                {(label) => (
+                  <span
+                    title={activity.directory}
+                    style={`${muted};font-size:0.85em;white-space:nowrap;flex-shrink:0`}
+                  >
+                    · {label()}
+                  </span>
+                )}
               </Show>
             </button>
           </li>

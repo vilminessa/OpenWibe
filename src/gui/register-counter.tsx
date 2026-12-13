@@ -66,8 +66,6 @@ export function registerCounter(ctx: SetupContext<typeof definition>): void {
       id: "subagents",
       label: String(total),
       title: ctx.plural("subagents.running", total),
-      // The host draws a fixed icon pill and reveals the label on hover only; without an icon it would draw a
-      // download arrow, so the running count stays in the hover label and in the widget's tab badge.
       icon: "fork",
       pressed: widgetStore(ctx).value.open,
       run: () => toggleWidget(ctx),

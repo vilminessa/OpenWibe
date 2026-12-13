@@ -15,6 +15,8 @@ OpenWibe is built against the experimental GUI plugin API (`@opencode/plugin/gui
   - **Git** — a worktree selector, a lazy file tree with VCS change markers (added / modified / deleted) plus per-file and per-directory `+add −del` totals, a summary, and a detail view with the selected file's diff.
   - **Graph** — the commit history drawn as a lane graph, with a switch between all branches and the current branch, ref badges, author, relative time and paged loading.
 - Panel launchers in the panel's "+" menu, an `Open the OpenWibe panel` command, and a `Toggle the OpenWibe widget` command in the command palette.
+- **Subagent badges on the native session tabs** (a DOM integration, since the host has no tab-label API): the number of running subagents of a tab's project is drawn in the tab's corner, updated through a `MutationObserver` without polling. It degrades silently if the host markup changes.
+- **Animated change counters** in the git tree: an updated `+add −del` value blinks in while the previous one fades out upward; directories show their totals.
 - English and Russian UI (i18n `en` / `ru`).
 
 ## Requirements
@@ -87,7 +89,8 @@ src/
       lanes.ts            lane layout for the graph
       graph-style.ts      graph CSS
     panel/
-      AgentsView.tsx
+      AgentsView.tsx      worktrees, branches and running subagents
+      AnimatedChange.tsx  animated +add −del counter
       GitView.tsx
       GitTree.tsx
       use-worktrees.ts    shared worktree list cache
@@ -96,6 +99,9 @@ src/
       sync-retry.ts       bounded retries for VCS syncs
       tree-style.ts       tree and diff CSS
       rows.ts
+    tab-badges.tsx        subagent badges on the native session tabs (DOM integration)
+    tab-match.ts          tab title to session matching
+    tab-style.ts          tab badge CSS
     i18n/
       en.ts
       ru.ts
@@ -115,5 +121,6 @@ The build outputs a single CommonJS GUI bundle, `dist/gui-experimental.cjs`, exp
 
 - OpenCode Desktop only: there is no server-side part, CLI or TUI integration.
 - The GUI plugin API is experimental and may change between OpenCode releases; a host update can break the plugin.
+- The badges on the native session tabs are a DOM integration over host markup that is not a public API; they may stop appearing after an OpenCode Desktop update (the rest of the plugin keeps working).
 - External behavior (where the slots actually render, how live server data looks) has to be checked manually in the app; the automated tests cover only the pure logic.
 - The UI is available in English and Russian only.
