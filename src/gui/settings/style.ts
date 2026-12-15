@@ -72,6 +72,18 @@ export const SETTINGS_STYLE = `
   opacity: 0.6;
 }
 
+.ow-settings-select {
+  align-self: flex-start;
+  padding: 3px 8px;
+  border: 1px solid rgba(127, 127, 127, 0.4);
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
 .ow-settings-action {
   align-self: flex-start;
   padding: 4px 12px;

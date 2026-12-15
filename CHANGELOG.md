@@ -24,6 +24,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Bounded retries for VCS syncs, a shared worktree cache keyed by server and project, and a retry action for git status errors.
 - Push state in the commit graph: commits reachable from a remote are filled dots and local-only ones rings, with per-branch ahead/behind counters, a remote selector, a freshness line with an explicit Fetch, and a local-only filter. The main process compares against remote-tracking refs (network only on Fetch), and the legend appears only in a mixed graph.
 - Git tab tree refresh after agent steps: the view follows the `session.step.ended` file list (the server publishes no per-file watcher events), filtered to the shown worktree, and a newly appearing change marker animates in unless reduced motion is on.
+- Git tree auto-refresh settings: a switch to turn the periodic refresh off and a 1/3/5/10-second interval picker, stored with the widget settings; step events and the manual refresh keep working when it is off.
 
 ### Changed
 

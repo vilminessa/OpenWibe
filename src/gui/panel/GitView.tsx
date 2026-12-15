@@ -3,8 +3,10 @@ import { createKeyed, createLatest, usePlugin } from "@opencode/plugin/gui"
 import type { JSX } from "solid-js"
 import { createEffect, createMemo, createSignal, For, Match, onCleanup, Show, Switch } from "solid-js"
 import { t } from "../copy"
+import type { definition } from "../definition"
 import type { FileChange } from "../git"
 import { aggregate, relativePath, statusMap } from "../git"
+import { gitAutoRefreshEnabled, gitRefreshInterval } from "../settings/store"
 import { isPathInside, matchWorktree, normalizePath } from "../worktrees"
 import { debounced } from "./debounce"
 import { stepTouchesWorktree } from "./file-events"
@@ -26,8 +28,6 @@ import { useOptionalPanel } from "./use-panel"
 import { useWorktrees } from "./use-worktrees"
 
 const muted = "opacity:0.65"
-/** How often the visible git tab re-reads statuses and listings while the server publishes no file events. */
-const POLL_MS = 3000
 
 function statusColor(status: FileChange["status"]): string {
   if (status === "added") return "#2e9e5b"
@@ -41,7 +41,7 @@ function statusColor(status: FileChange["status"]): string {
  * debounced, so only the last choice is requested.
  */
 export function GitView(props: { session: MountedSession }): JSX.Element {
-  const ctx = usePlugin()
+  const ctx = usePlugin<typeof definition>()
   const panel = useOptionalPanel()
   // Outside a panel, such as in the floating widget, the view is shown whenever it renders.
   const visible = () => panel?.visible() ?? true
@@ -163,9 +163,9 @@ export function GitView(props: { session: MountedSession }): JSX.Element {
   // The server emits no file event for edits made outside the agent (an external editor, a build), so nothing
   // would refresh the tree for them: polling is the deliberate fallback. A tick bumps `pollTick`, so statuses
   // and the tree are re-read (one local git status of the shown worktree plus a re-list of the cached
-  // directories) while an open diff keeps its request: polling must not make the diff flicker every 3 s. 3 s
-  // keeps external changes feeling live and stays negligible next to the panel's other traffic; hiding the tab
-  // or the document stops it entirely.
+  // directories) while an open diff keeps its request: polling must not make the diff flicker.
+  // The interval and the switch come from the plugin settings, 3 s by default; turning auto-refresh off leaves
+  // only the events. Hiding the tab or the document stops it entirely.
   const [hidden, setHidden] = createSignal(document.hidden)
   const onVisibility = (): void => {
     setHidden(document.hidden)
@@ -173,11 +173,13 @@ export function GitView(props: { session: MountedSession }): JSX.Element {
   document.addEventListener("visibilitychange", onVisibility)
   onCleanup(() => document.removeEventListener("visibilitychange", onVisibility))
   const live = (): boolean => visible() && !hidden()
-  // The poll is recreated when the condition flips; its cleanup cancels an armed tick, so a hidden tab or
-  // document does not even wake up once.
+  // The poll is recreated when the condition flips or the saved interval changes; its cleanup cancels an armed
+  // tick, so a hidden tab, a hidden document or a disabled auto-refresh does not even wake up once.
   createEffect(() => {
-    if (!live()) return
-    const poll = createPoll(() => setPollTick((value) => value + 1), POLL_MS, live)
+    const autoRefresh = gitAutoRefreshEnabled(ctx.stores.settings.value.gitAutoRefresh)
+    const interval = gitRefreshInterval(ctx.stores.settings.value.gitRefreshMs)
+    if (!live() || !autoRefresh) return
+    const poll = createPoll(() => setPollTick((value) => value + 1), interval, live)
     onCleanup(() => poll.dispose())
   })
 

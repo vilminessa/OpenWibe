@@ -36,6 +36,7 @@ bun run typecheck  # tsc --noEmit
 | `src/gui/graph/lanes.test.ts` | `graph/lanes.ts` |
 | `src/gui/graph/pushed.test.ts` | `graph/pushed.ts` |
 | `src/gui/i18n/i18n.test.ts` | `i18n/en.ts`, `i18n/ru.ts` |
+| `src/gui/settings/store.test.ts` | `settings/store.ts` |
 
 ## Что покрыто чистой логикой
 
@@ -55,6 +56,7 @@ bun run typecheck  # tsc --noEmit
 - **tab-badge** (`tab-badge.test.ts`) — `tabBadgeCount`: число для найденной записи, ноль для известной вкладки-черновика, `undefined` для неразрешённой.
 - **subagents** (`subagents.test.ts`) — `toActivities`: фильтр по `kind`, наличию дочерней сессии и известному статусу, перенос полей и директории.
 - **i18n** (`i18n.test.ts`) — русский каталог содержит ровно ключи английского, ни одно сообщение не пустое.
+- **settings** (`settings/store.test.ts`) — `SettingsSchema.decode` принимает пустое значение и сохранение без git-полей, разбирает `gitAutoRefresh`/`gitRefreshMs`; `gitAutoRefreshEnabled`: отсутствие и `true` = включено, `false` = выключено; `gitRefreshInterval`: дефолт для отсутствующего значения, округление до целой секунды (1500 → 2000, 1234 → 1000), границы 1000 и 60000, дефолт для значений вне диапазона и для `NaN`/`Infinity`.
 
 ## Что не тестируется без DOM и живого приложения
 

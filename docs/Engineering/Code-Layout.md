@@ -18,7 +18,7 @@ src/
     definition.ts  window.tsx  register-*.tsx
     counts.ts  project.ts  subagents.ts  worktrees.ts  git.ts
     tab-badges.tsx  tab-match.ts  tab-badge.ts  tab-style.ts
-    components/  widget/  panel/  graph/  i18n/
+    components/  widget/  settings/  panel/  graph/  i18n/
 ```
 
 ## Корень и каркас
@@ -26,7 +26,7 @@ src/
 | Файл | Назначение |
 | --- | --- |
 | `gui.tsx` | Точка входа: `Plugin.define({ ...definition, setup, main })`. |
-| `gui/definition.ts` | GUI-декларации: `i18n` (`en`, `ru`) и `stores` (`widget`). |
+| `gui/definition.ts` | GUI-декларации: `i18n` (`en`, `ru`) и `stores` (`widget`, `settings`). |
 | `gui/window.tsx` | `setup` окна: вызывает `registerWidget`, `registerCounter`, `registerPanel`, `registerTabBadges`. |
 
 ## Контрибуции
@@ -60,10 +60,18 @@ src/
 
 | Файл | Назначение |
 | --- | --- |
-| `gui/widget/WibeWidget.tsx` | Плавающая карточка: drag, resize, snap/throw, свёртывание, переключение вкладок, launcher-pill, вью Agents/Git/Graph. |
+| `gui/widget/WibeWidget.tsx` | Плавающая карточка: drag, resize, snap/throw, свёртывание, переключение вкладок, launcher-pill, вью Agents/Git/Graph/Settings. |
 | `gui/widget/store.ts` | `Store.global` схема `WidgetState` (`x`, `y`, `placed`, `open`, `collapsed`, `tab`, `width`, `height`, `snap`) и дефолты. |
 | `gui/widget/style.ts` | CSS карточки, launcher-pill, jelly-анимации прилипания и `DOCK_INSET`. |
 | `gui/widget/place.ts` | Чистая геометрия: clamp позиции/размера, magnet, скорость броска, выбор стороны, центрирование. |
+
+## Настройки
+
+| Файл | Назначение |
+| --- | --- |
+| `gui/settings/SettingsView.tsx` | Вкладка Settings виджета: язык копии, blur, автообновление git-дерева и его интервал, сброс места и размера карточки. |
+| `gui/settings/store.ts` | `Store.global` схема `SettingsState` (`locale`, `blur`, `gitAutoRefresh`, `gitRefreshMs`), константы и клампы интервала, хелперы `gitAutoRefreshEnabled`/`gitRefreshInterval`. |
+| `gui/settings/style.ts` | CSS вкладки настроек (`ow-settings-*`). |
 
 ## Панель
 

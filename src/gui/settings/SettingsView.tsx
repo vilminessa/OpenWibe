@@ -1,15 +1,18 @@
 import type { Persisted } from "@opencode/plugin/gui"
 import { usePlugin } from "@opencode/plugin/gui"
 import type { JSX } from "solid-js"
+import { For, Show } from "solid-js"
 import type { CopyLocale } from "../copy"
 import { t } from "../copy"
 import { AUTO_WIDGET_HEIGHT, DEFAULT_WIDGET_WIDTH } from "../widget/store"
 import type { WidgetState } from "../widget/store"
 import type { SettingsState } from "./store"
+import { GIT_REFRESH_PRESETS, gitAutoRefreshEnabled, gitRefreshInterval } from "./store"
 
 /**
  * The widget's Settings view: the language of the plugin's own copy (following the app, or English/Russian), the
- * app's language for transparency, the card's background blur, and a reset of its saved place and size.
+ * app's language for transparency, the card's background blur, the git tree's auto-refresh and interval, and a
+ * reset of its saved place and size.
  */
 export function SettingsView(props: {
   settings: Persisted<SettingsState, SettingsState>
@@ -28,6 +31,18 @@ export function SettingsView(props: {
   const setBlur = (enabled: boolean): void => {
     props.settings.update((draft) => {
       draft.blur = enabled
+    })
+  }
+  const gitAutoRefresh = () => gitAutoRefreshEnabled(props.settings.value.gitAutoRefresh)
+  const setGitAutoRefresh = (enabled: boolean): void => {
+    props.settings.update((draft) => {
+      draft.gitAutoRefresh = enabled
+    })
+  }
+  const gitRefreshMs = () => gitRefreshInterval(props.settings.value.gitRefreshMs)
+  const setGitRefreshMs = (ms: number): void => {
+    props.settings.update((draft) => {
+      draft.gitRefreshMs = ms
     })
   }
   const resetLayout = (): void => {
@@ -85,6 +100,34 @@ export function SettingsView(props: {
           checked={blurred()}
           onChange={setBlur}
         />
+      </section>
+      <section class="ow-settings-section">
+        <ctx.ui.Switch
+          label={t("settings.gitRefresh")}
+          description={t("settings.gitRefreshHint")}
+          checked={gitAutoRefresh()}
+          onChange={setGitAutoRefresh}
+        />
+        <Show when={gitAutoRefresh()}>
+          <label class="ow-settings-label" for="ow-git-refresh">
+            {t("settings.gitRefreshInterval")}
+          </label>
+          <select
+            id="ow-git-refresh"
+            class="ow-settings-select"
+            value={gitRefreshMs()}
+            onChange={(event) => setGitRefreshMs(Number(event.currentTarget.value))}
+          >
+            <For each={GIT_REFRESH_PRESETS}>
+              {(ms) => (
+                <option value={ms}>
+                  {ms / 1000}
+                  {t("duration.s")}
+                </option>
+              )}
+            </For>
+          </select>
+        </Show>
       </section>
       <section class="ow-settings-section">
         <button type="button" class="ow-settings-action" onClick={resetLayout}>
