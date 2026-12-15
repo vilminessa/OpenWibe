@@ -1,13 +1,15 @@
 import type { MountedSession } from "@opencode/plugin/gui"
 import { createKeyed, createLatest, usePlugin } from "@opencode/plugin/gui"
 import type { JSX } from "solid-js"
-import { createMemo, createSignal, For, Match, onCleanup, Show, Switch } from "solid-js"
+import { createEffect, createMemo, createSignal, For, Match, onCleanup, Show, Switch } from "solid-js"
 import { t } from "../copy"
 import type { FileChange } from "../git"
 import { aggregate, relativePath, statusMap } from "../git"
 import { isPathInside, matchWorktree, normalizePath } from "../worktrees"
 import { debounced } from "./debounce"
+import { stepTouchesWorktree } from "./file-events"
 import { GitTree, subscribeFileEvents, TreeServiceRow } from "./GitTree"
+import { createPoll } from "./poll"
 import {
   diffLines,
   entryPath,
@@ -24,6 +26,8 @@ import { useOptionalPanel } from "./use-panel"
 import { useWorktrees } from "./use-worktrees"
 
 const muted = "opacity:0.65"
+/** How often the visible git tab re-reads statuses and listings while the server publishes no file events. */
+const POLL_MS = 3000
 
 function statusColor(status: FileChange["status"]): string {
   if (status === "added") return "#2e9e5b"
@@ -58,9 +62,12 @@ export function GitView(props: { session: MountedSession }): JSX.Element {
 
   // Requests follow a debounced directory, and only while the tab is visible.
   const directory = debounced(() => (visible() ? selected() : undefined), 120)
-  // A retry or a server file event bumps this counter; it is part of the request key, so statuses and the open
-  // diff run again for the same worktree.
+  // A retry or a server event bumps this counter; it is part of the request key, so statuses, the tree and the
+  // open diff run again for the same worktree. Polling below bumps `pollTick` instead: a periodic re-read must
+  // update statuses and the tree, but not re-fetch an open diff every few seconds.
   const [refresh, setRefresh] = createSignal(0)
+  // Statuses and the tree follow both counters; the diff key follows `refresh` only.
+  const [pollTick, setPollTick] = createSignal(0)
   let refreshTimer: ReturnType<typeof setTimeout> | undefined
   onCleanup(() => clearTimeout(refreshTimer))
   const scheduleRefresh = (): void => {
@@ -73,7 +80,7 @@ export function GitView(props: { session: MountedSession }): JSX.Element {
   const statuses = createLatest(
     () => {
       const target = directory()
-      return target === undefined ? undefined : { target, refresh: refresh() }
+      return target === undefined ? undefined : { target, refresh: refresh() + pollTick() }
     },
     (query, signal) => ctx.client.vcs.status({ location: { directory: query.target } }, { signal }),
   )
@@ -140,6 +147,39 @@ export function GitView(props: { session: MountedSession }): JSX.Element {
       if (fileOfSelected(event.file, event.directory)) scheduleRefresh()
     }),
   )
+
+  // Server 2.5.1 publishes no file events for ordinary edits, so the tree also follows the step events that do
+  // list the files a step touched, whether it ended or failed. A step reports paths relative to its own
+  // directory, which may be the worktree, a subdirectory of it, or a root above it; `vcs.branch.updated` below
+  // filters its location the same way. Tool and execution events carry no file list, and the poll below covers
+  // edits that produce no event at all.
+  const stepTouched = (event: { data: { files?: readonly string[] }; location?: { directory?: string } }): void => {
+    if (!stepTouchesWorktree(selected(), { files: event.data.files, directory: event.location?.directory })) return
+    scheduleRefresh()
+  }
+  onCleanup(props.session.server.data.on("session.step.ended", stepTouched))
+  onCleanup(props.session.server.data.on("session.step.failed", stepTouched))
+
+  // The server emits no file event for edits made outside the agent (an external editor, a build), so nothing
+  // would refresh the tree for them: polling is the deliberate fallback. A tick bumps `pollTick`, so statuses
+  // and the tree are re-read (one local git status of the shown worktree plus a re-list of the cached
+  // directories) while an open diff keeps its request: polling must not make the diff flicker every 3 s. 3 s
+  // keeps external changes feeling live and stays negligible next to the panel's other traffic; hiding the tab
+  // or the document stops it entirely.
+  const [hidden, setHidden] = createSignal(document.hidden)
+  const onVisibility = (): void => {
+    setHidden(document.hidden)
+  }
+  document.addEventListener("visibilitychange", onVisibility)
+  onCleanup(() => document.removeEventListener("visibilitychange", onVisibility))
+  const live = (): boolean => visible() && !hidden()
+  // The poll is recreated when the condition flips; its cleanup cancels an armed tick, so a hidden tab or
+  // document does not even wake up once.
+  createEffect(() => {
+    if (!live()) return
+    const poll = createPoll(() => setPollTick((value) => value + 1), POLL_MS, live)
+    onCleanup(() => poll.dispose())
+  })
 
   // Branch and worktree changes drop the synced branch and the worktree list's cache, then ask again.
   let resyncTimer: ReturnType<typeof setTimeout> | undefined
@@ -322,7 +362,7 @@ export function GitView(props: { session: MountedSession }): JSX.Element {
           selected={selectedFile()}
           onSelect={(path) => setSelectedFile(selectedFile() === path ? undefined : path)}
           visible={visible()}
-          refresh={refresh()}
+          refresh={refresh() + pollTick()}
         />
       </div>
 

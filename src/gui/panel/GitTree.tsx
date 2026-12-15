@@ -33,8 +33,10 @@ export interface FileEvent {
 
 /**
  * Subscribes to the server's file-change events and returns the unsubscribe. The client's generated event union
- * names `filesystem.changed`; the server also emits the older `file.edited` with the same `data.file`, so one
- * listener filters both by name and reads the shared payload.
+ * names `filesystem.changed`, and older payloads used `file.edited` with the same `data.file`, so one listener
+ * filters both by name and reads the shared payload. Server 2.5.1 publishes neither for ordinary file edits
+ * (upstream still has a TODO in its edit and write tools), so this starts yielding once the server sends them;
+ * the git tab follows step events meanwhile.
  */
 export function subscribeFileEvents(session: MountedSession, handler: (event: FileEvent) => void): () => void {
   return session.server.data.listen((event) => {

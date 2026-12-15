@@ -42,15 +42,18 @@ const data = () => props.session.server.data
 | `file.edited` | `event.details.data.file`, `event.details.location?.directory` | `GitTree.tsx` через `subscribeFileEvents`; `GitView.tsx` — для выбранного файла | инвалидировать кеш дерева и обновить статусы/diff |
 | `filesystem.changed` | то же | там же | то же: один `listen` фильтрует оба имени |
 | `vcs.branch.updated` | `event.location?.directory` | `GitView.tsx` через `data.on` | сбросить VCS-кеш и перезапросить ветку |
+| `session.step.ended` | `event.data.files`, `event.location?.directory` | `GitView.tsx` через `data.on` | после дебаунса 300 мс перезапросить статусы, дерево и diff показанного worktree |
+| `session.step.failed` | то же | там же | то же: шаг, завершившийся ошибкой, тоже мог изменить файлы |
 | `worktree.updated` | `event.data.projectID` | `GitView.tsx` через `data.on` | обновить список worktree и статусы своего проекта |
 
-- `subscribeFileEvents` (`GitTree.tsx`) подписывается один раз через `data.listen`, пропускает события с другими именами и без поля `file`, а относительный файл разрешает от `event.details.location?.directory`.
+- `subscribeFileEvents` (`GitTree.tsx`) подписывается один раз через `data.listen`, пропускает события с другими именами и без поля `file`, а относительный файл разрешает от `event.details.location?.directory`. Сервер 2.5.1 не публикует эти события на обычные правки файлов (upstream TODO): подписка начнёт давать результат, когда сервер их пришлёт.
+- `session.step.ended` и `session.step.failed` фильтруются `stepTouchesWorktree` (`panel/file-events.ts`): относительные пути разрешаются от `event.location?.directory` или от показанного worktree, сравнение идёт по границам сегментов, с поддержкой вложенных worktree и `..`. Событие без `files` ничего не обновляет.
 - `vcs.branch.updated` может называть сам worktree, его поддиректорию или корень выше: путь проверяется на вложенность в обе стороны.
 - `worktree.updated` фильтруется по `projectID`, чтобы чужие проекты не сбрасывали кеш.
 
 ## Что обновляется без событий
 
-Изменения сессий и job'ов приходят в те же store'ы `Data`; вью, которые их читают через мемо, обновляются сами. Опроса нет. `ctx.tabs.list()` — отдельный реактивный список вкладок оболочки, не событие сервера.
+Изменения сессий и job'ов приходят в те же store'ы `Data`; вью, которые их читают через мемо, обновляются сами. Единственный опрос — вкладка Git: пока она видима и документ не скрыт, раз в 3 с перечитываются статусы и дерево файлов, потому что сервер не публикует файловые события на внешние правки ([[Features/Git-Tab]]). `ctx.tabs.list()` — отдельный реактивный список вкладок оболочки, не событие сервера.
 
 `MountedSession.background` (список выполняющихся субагентов и фоновых shell-команд) OpenWibe не читает: счётчик агрегирует `job.list` по проекту с дедупликацией.
 

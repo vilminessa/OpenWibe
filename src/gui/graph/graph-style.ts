@@ -22,10 +22,16 @@ export const GRAPH_STYLE = `
 
 .ow-graph-head {
   display: flex;
+  flex-direction: column;
+  gap: 0.35em;
+  padding: 0.75em 0.75em 0.35em;
+}
+
+.ow-graph-bar {
+  display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 0.5em;
-  padding: 0.75em 0.75em 0.35em;
 }
 
 .ow-graph-switch {
@@ -199,5 +205,175 @@ export const GRAPH_STYLE = `
 
 .ow-graph-more:hover {
   background: rgba(127, 127, 127, 0.14);
+}
+
+/* The push view: remote chips, the local-only filter, the freshness line and its legend. */
+
+.ow-graph-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25em;
+  min-width: 0;
+}
+
+.ow-graph-chip {
+  border: 1px solid rgba(127, 127, 127, 0.3);
+  border-radius: 999px;
+  padding: 0 0.55em;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 0.8em;
+  line-height: 1.7;
+  max-width: 9em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.ow-graph-chip:hover {
+  background: rgba(127, 127, 127, 0.14);
+}
+
+.ow-graph-chip[data-active="true"] {
+  border-color: rgba(127, 127, 127, 0.6);
+  background: rgba(127, 127, 127, 0.24);
+}
+
+.ow-graph-chip-note {
+  border-style: dashed;
+  opacity: 0.7;
+  cursor: default;
+}
+
+.ow-graph-chip-note:hover {
+  background: transparent;
+}
+
+.ow-graph-freshness {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35em 0.5em;
+  min-width: 0;
+  font-size: 0.8em;
+  opacity: 0.75;
+}
+
+.ow-graph-freshness-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.ow-graph-fetch {
+  flex: none;
+  border: 1px solid rgba(127, 127, 127, 0.35);
+  border-radius: 999px;
+  padding: 0 0.6em;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 0.9em;
+  line-height: 1.6;
+  cursor: pointer;
+}
+
+.ow-graph-fetch:hover:not(:disabled) {
+  background: rgba(127, 127, 127, 0.14);
+}
+
+.ow-graph-fetch:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.ow-graph-legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3em;
+  font-size: 0.75em;
+  opacity: 0.65;
+  white-space: nowrap;
+}
+
+.ow-graph-legend-symbol {
+  line-height: 1;
+}
+
+.ow-graph-fetch-error {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5em;
+  min-width: 0;
+  margin: 0;
+  font-size: 0.8em;
+  color: #c98a00;
+  opacity: 0.9;
+}
+
+.ow-graph-fetch-error span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ow-graph-fetch-error button {
+  flex: none;
+  border: 0;
+  padding: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+/* The per-commit push marker and the ahead/behind counters of a branch ref. */
+
+.ow-graph-push {
+  display: inline-flex;
+  flex: none;
+  align-self: center;
+  align-items: center;
+}
+
+.ow-graph-push svg {
+  display: block;
+}
+
+.ow-graph-push[data-pushed="false"] {
+  opacity: 0.85;
+}
+
+.ow-graph-track {
+  display: inline-flex;
+  gap: 0.25em;
+  margin-left: 0.35em;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.85;
+}
+
+.ow-graph-count-local {
+  margin-left: 0.2em;
+}
+
+/* Text for assistive technology only: the svg and arrow glyphs stay decorative. */
+
+.ow-graph-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
 }
 `

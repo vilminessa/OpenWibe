@@ -1,4 +1,4 @@
-import type { GraphCommit, GraphRef } from "./contract"
+import type { GraphCommit, GraphQuery, GraphRef } from "./contract"
 
 /** The most commits one request returns, whatever the window asks for. */
 const MAX_LIMIT = 1000
@@ -19,13 +19,8 @@ export const PRETTY = "--pretty=format:%H%x00%P%x00%an%x00%at%x00%D%x00%s%x1e"
 /** Full ref names in decorations (`refs/heads/main`, not `main`), so a ref's kind reads from its prefix. */
 export const DECORATE = "--decorate=full"
 
-/** One page request, as the window sends it. */
-export interface LogQuery {
-  readonly directory: string
-  readonly all: boolean
-  readonly limit: number
-  readonly skip: number
-}
+/** One page request, as the window sends it: the part of the contract `logArgs` reads. */
+export type LogQuery = Pick<GraphQuery, "directory" | "all" | "limit" | "skip">
 
 /** A page of commits: at most `limit` of them, and whether git had more. */
 export interface LogPage {

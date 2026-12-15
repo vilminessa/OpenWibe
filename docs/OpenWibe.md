@@ -35,7 +35,7 @@ aliases:
 - [[Features/Agents-Tab]] — обзор субагентов по проектам и worktree.
 - [[Features/Stats]] — оболочки, токены, стоимость и время работы.
 - [[Features/Git-Tab]] — выбор worktree, дерево файлов, VCS-маркеры и diff.
-- [[Features/Graph-Tab]] — история коммитов полосами (lane graph).
+- [[Features/Graph-Tab]] — история коммитов полосами (lane graph), pushed/local по remote и ahead/behind.
 - [[Features/Native-Tab-Badges]] — бейджи на нативных вкладках сессий.
 - [[Features/Commands-and-Launchers]] — команды палитры и пункты меню «+».
 - [[Features/Localization]] — i18n `en` / `ru`.
@@ -49,7 +49,7 @@ aliases:
 - [[Engineering/Subagent-Aggregation]] — `counts.ts`, `subagents.ts`, дедупликация job'ов.
 - [[Engineering/Worktree-Matching]] — нормализация путей и выбор worktree.
 - [[Engineering/Git-Status-Aggregation]] — `git.ts`, `rows.ts`, итоги `+add −del`.
-- [[Engineering/Ipc-Git-Log]] — `GitLog`, `execFile("git", ...)`, парсинг и lane layout.
+- [[Engineering/Ipc-Git-Log]] — `GitLog`, git в main-процессе, fetch и push-состояние, парсинг и lane layout.
 - [[Engineering/DOM-Tab-Integration]] — `MutationObserver` и селекторы хоста.
 
 ## Решения (Decisions)

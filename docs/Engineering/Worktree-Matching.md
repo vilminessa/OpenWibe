@@ -81,6 +81,7 @@ interface WorktreeSource {
 | `counts.ts` | `collectWorktrees` задаёт кандидатов, `matchWorktree` раскладывает активности по bucket'ам, `OUTSIDE_WORKTREE` — промах |
 | `panel/rows.ts` | `mergeWorktrees` (локальные + серверные), `worktreeLabel`, `activityLabel`, `withCurrentWorktree`, `fileInDirectory`, `cacheKeysForFile` |
 | `panel/GitView.tsx` | дефолтный выбор worktree по директории сессии и сверка активного worktree |
+| `panel/file-events.ts` | `stepTouchesWorktree`: путь файла разрешается от директории события и проверяется `fileInDirectory` |
 | `panel/GitTree.tsx` | ключ кеша директорий и инвалидация по изменённым файлам |
 
 Windows-детали (регистр, `/` против `\`, хвостовые слэши, UNC) покрыты в `worktrees.test.ts` и `rows.test.ts`.

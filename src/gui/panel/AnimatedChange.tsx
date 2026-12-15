@@ -5,10 +5,31 @@ import { deltaTransition, shouldReset } from "./rows"
 /** Fallback for removing a leaving layer: a little longer than its 240ms CSS animation, for when no event fires. */
 const LEAVE_MS = 280
 
-/** One rendered value: the number and whether its element plays the entering animation. */
+/** The last value each counter identity showed, so a marker that comes back can animate in. */
+const lastValues = new Map<string, number>()
+
+/** The memory is a cache, not a record: past this many identities the least recently seen are dropped. */
+const LAST_VALUES_LIMIT = 2000
+
+/** Remembers a counter's value under its identity, keeping the map bounded by dropping the oldest entries. */
+function remember(identity: string, value: number): void {
+  // Re-inserting moves the identity to the end, so the map's first entries are the least recently seen.
+  lastValues.delete(identity)
+  lastValues.set(identity, value)
+  while (lastValues.size > LAST_VALUES_LIMIT) {
+    const oldest = lastValues.keys().next()
+    if (oldest.done) return
+    lastValues.delete(oldest.value)
+  }
+}
+
+/** How a shown layer animates in: after a value change, or after its marker was absent. */
+type Entering = "change" | "appear"
+
+/** One rendered value: the number and how it enters, if it animates. */
 interface Layer {
   value: number
-  animated: boolean
+  entering?: Entering
 }
 
 /** A counter value as the tree renders it: zero is blank, like the static markers were. */
@@ -25,6 +46,10 @@ function format(value: number, prefix: "+" | "−" | undefined): string {
  * `identity` names what the value belongs to (a row's path). The tree renders its rows by index, so after an
  * insert or delete a row component can be reused for another file; when the identity changes the counter resets
  * to the next value without animating, and a previous value never flies out of another file's row.
+ *
+ * A marker that disappears (its change was committed or reverted) and comes back keeps its last value in a
+ * module-level memory, so the reappearing count plays the gentler `ow-delta-enter` animation. A first appearance
+ * has no previous value and shows without animating, which keeps the first tree render quiet.
  */
 export function AnimatedChange(props: {
   value: number
@@ -32,7 +57,15 @@ export function AnimatedChange(props: {
   prefix?: "+" | "−"
   class?: string
 }): JSX.Element {
-  const [shown, setShown] = createSignal<Layer>({ value: props.value, animated: false })
+  // What the memory keys on: the row and which count it is (additions or deletions).
+  const memoryKey = (): string => `${props.identity}\n${props.prefix ?? ""}`
+  const lastShown = lastValues.get(memoryKey())
+  const [shown, setShown] = createSignal<Layer>(
+    lastShown !== undefined && lastShown !== props.value
+      ? { value: props.value, entering: "appear" }
+      : { value: props.value },
+  )
+  remember(memoryKey(), props.value)
   const [leaving, setLeaving] = createSignal<Layer | undefined>(undefined)
   let timer: ReturnType<typeof setTimeout> | undefined
 
@@ -46,20 +79,22 @@ export function AnimatedChange(props: {
   const reset = (value: number): void => {
     clear()
     setLeaving(undefined)
-    setShown({ value, animated: false })
+    setShown({ value })
+    remember(memoryKey(), value)
   }
 
   /** Shows a changed value: the next one animates in, the previous one animates out unless it is zero. */
   const animate = (previous: number, next: number): void => {
     const transition = deltaTransition(previous, next)
-    setShown({ value: transition.shown, animated: true })
+    setShown({ value: transition.shown, entering: "change" })
+    remember(memoryKey(), transition.shown)
     clear()
     // Zero renders as nothing, so a zero previous value has no leaving layer worth drawing.
     if (transition.leaving === undefined || transition.leaving === 0) {
       setLeaving(undefined)
       return
     }
-    setLeaving({ value: transition.leaving, animated: true })
+    setLeaving({ value: transition.leaving })
     timer = setTimeout(() => {
       timer = undefined
       setLeaving(undefined)
@@ -88,6 +123,10 @@ export function AnimatedChange(props: {
   )
 
   const className = (): string => (props.class === undefined ? "ow-delta" : `ow-delta ${props.class}`)
+  const layerClass = (layer: Layer): string => {
+    if (layer.entering === undefined) return "ow-delta-layer"
+    return layer.entering === "appear" ? "ow-delta-layer ow-delta-enter" : "ow-delta-layer ow-delta-entering"
+  }
 
   return (
     <span class={className()}>
@@ -95,11 +134,7 @@ export function AnimatedChange(props: {
         {format(shown().value, props.prefix)}
       </span>
       <Show when={shown()} keyed>
-        {(layer) => (
-          <span class={layer.animated ? "ow-delta-layer ow-delta-entering" : "ow-delta-layer"}>
-            {format(layer.value, props.prefix)}
-          </span>
-        )}
+        {(layer) => <span class={layerClass(layer)}>{format(layer.value, props.prefix)}</span>}
       </Show>
       <Show when={leaving()} keyed>
         {(layer) => (

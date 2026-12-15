@@ -9,7 +9,7 @@ aliases:
 
 # Источники данных
 
-OpenWibe не опрашивает сервер: данные приходят из реактивных store'ов `Data` (`@opencode/client/solid`) и событий сервера, а запросы через `ctx.client` выполняются по требованию. README: «Everything comes from the client's reactive server data (`Data`) … there is no polling».
+OpenWibe не опрашивает сервер за состоянием: данные приходят из реактивных store'ов `Data` (`@opencode/client/solid`) и событий сервера, а запросы через `ctx.client` выполняются по требованию. Единственное периодическое чтение — вкладка Git: пока она видима и документ не скрыт, раз в 3 с перечитываются статусы выбранного worktree и листинг дерева, потому что сервер не публикует файловые события на внешние правки ([[Features/Git-Tab]]).
 
 > [!note] `ServerRef.data`
 > `session.server.data` реактивен и заменяется при рестарте сервера. Код читает его через аксессоры и сбрасывает кеши, привязанные к старому store (`counts.ts`, `AgentsView.tsx`, `GitView.tsx`).
@@ -29,11 +29,12 @@ OpenWibe не опрашивает сервер: данные приходят �
 
 ## События сервера
 
-- `file.edited` и `filesystem.changed` — `GitTree.tsx`, функция `subscribeFileEvents`. Один слушатель через `data.listen` фильтрует оба имени и читает общий payload: `event.details.data.file` и `event.details.location?.directory`.
+- `file.edited` и `filesystem.changed` — `GitTree.tsx`, функция `subscribeFileEvents`. Один слушатель через `data.listen` фильтрует оба имени и читает общий payload: `event.details.data.file` и `event.details.location?.directory`. Сервер 2.5.1 не публикует их на обычные правки файлов (upstream TODO), поэтому подписка пока не срабатывает.
+- `session.step.ended` и `session.step.failed` — `GitView.tsx` через `data.on`: `event.data.files` и `event.location?.directory`. Чистая `stepTouchesWorktree` (`panel/file-events.ts`) решает, относится ли шаг к показанному worktree (границы сегментов, вложенные worktree, `..`), после чего с дебаунсом 300 мс перезапрашиваются статусы и листинг дерева.
 - `vcs.branch.updated` — `GitView.tsx`: событие может называть сам worktree, его поддиректорию или корень выше, поэтому путь проверяется на вложенность в обе стороны.
 - `worktree.updated` — `GitView.tsx`: событие фильтруется по `event.data.projectID`, чтобы чужие проекты не сбрасывали кеш.
 
-Изменения сессий и job'ов приходят в те же store'ы `Data`; вью, которые их читают, обновляются сами. Бейджи вкладок дополнительно следят за `ctx.tabs.list()`.
+Изменения сессий и job'ов приходят в те же store'ы `Data`; вью, которые их читают, обновляются сами. Вкладка Git дополнительно опрашивает статусы и дерево раз в 3 с, пока видима ([[Features/Git-Tab]]). Бейджи вкладок следят за `ctx.tabs.list()`.
 
 ## `ctx.client`
 

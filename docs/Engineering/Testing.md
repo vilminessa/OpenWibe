@@ -29,9 +29,12 @@ bun run typecheck  # tsc --noEmit
 | `src/gui/widget/place.test.ts` | `widget/place.ts` |
 | `src/gui/panel/rows.test.ts` | `panel/rows.ts` |
 | `src/gui/panel/debounce.test.ts` | `panel/debounce.ts` |
+| `src/gui/panel/poll.test.ts` | `panel/poll.ts` |
 | `src/gui/panel/sync-retry.test.ts` | `panel/sync-retry.ts` |
+| `src/gui/panel/file-events.test.ts` | `panel/file-events.ts` |
 | `src/gui/graph/log.test.ts` | `graph/log.ts` |
 | `src/gui/graph/lanes.test.ts` | `graph/lanes.ts` |
+| `src/gui/graph/pushed.test.ts` | `graph/pushed.ts` |
 | `src/gui/i18n/i18n.test.ts` | `i18n/en.ts`, `i18n/ru.ts` |
 
 ## Что покрыто чистой логикой
@@ -42,9 +45,12 @@ bun run typecheck  # tsc --noEmit
 - **rows** (`rows.test.ts`) — 22 группы: метки и группировка агентов, `entryPath`/`entryRelative`/`resolvePath`/`fileInDirectory`/`treeEntryPath`/`cacheKeysForFile`, `directoryTotals`, `normalizeChanges`/`matchChange`, `statusLetter`, `deltaTransition`, `shouldReset`, `errorMessage`, `treeCells`/`treeChildGuides`, `diffLineKind`/`diffLines`.
 - **lanes** (`lanes.test.ts`) — `layoutLanes`: линейная история, merge-коммиты, второй tip, octopus merge, инварианты дорожек.
 - **log** (`log.test.ts`) — `logArgs` (аргументы без shell), клампы, `parseRefs`, `parseLog`, `failureMessage`.
+- **pushed** (`pushed.test.ts`) — `remoteArgs` (все remote, один, пустой), `remoteIsPattern`, `createPushMatcher` (поток, CRLF, склейка хэша между чанками, ранний `done`, незавершённый листинг), `withPushStatus`, `parseUpstreamTrack`, `remoteStatus` (успешное завершение, ранний kill, пустой листинг, abort, timeout, ошибка запуска).
 - **place** (`place.test.ts`) — `clampPosition`, `snappedX`, `centeredY`, `magnetX`, `snapThreshold`, `velocityX`, `throwSide`, `clampSize`.
 - **sync-retry** (`sync-retry.test.ts`) — бюджет повторов на ключ, отдельные бюджеты ключей, возврат бюджета после успеха.
+- **file-events** (`file-events.test.ts`) — `stepTouchesWorktree`: относительные пути от директории события или worktree, абсолютные пути, границы сегментов, вложенные worktree в обе стороны, `..` и выход за worktree, пустой список файлов, пустой выбранный worktree, независимая проверка событий серии.
 - **debounce** (`debounce.test.ts`) — задержка и отмена pending-значения; единственный тест, которому нужны живые Solid-эффекты: он мокает `solid-js` клиентской сборкой и работает под `createRoot`.
+- **poll** (`poll.test.ts`) — `createPoll` с подменёнными `schedule`/`cancel` (7 тестов): тики с интервалом, единственный таймер, остановка при выключении условия (и что poll, созданный выключенным, не стартует), идемпотентный `dispose` и `dispose` изнутри `fn`, исключение из `fn` не останавливает цикл.
 - **tab-match** (`tab-match.test.ts`) — нормализация текста, точное совпадение, неоднозначность одинаковых заголовков.
 - **tab-badge** (`tab-badge.test.ts`) — `tabBadgeCount`: число для найденной записи, ноль для известной вкладки-черновика, `undefined` для неразрешённой.
 - **subagents** (`subagents.test.ts`) — `toActivities`: фильтр по `kind`, наличию дочерней сессии и известному статусу, перенос полей и директории.
@@ -55,7 +61,7 @@ bun run typecheck  # tsc --noEmit
 Автотестами не покрыты:
 
 - все TSX-вью и контрибуции: `register-counter.tsx`, `register-panel.tsx`, `register-widget.tsx`, `widget/WibeWidget.tsx`, `panel/AgentsView.tsx`, `panel/GitView.tsx`, `panel/GitTree.tsx`, `panel/AnimatedChange.tsx`, `graph/GraphView.tsx`, `tab-badges.tsx`, `components/SubagentBadge.tsx`;
-- `graph/main.ts` (реальный запуск `git` через `execFile`) и `graph/contract.ts`;
+- `graph/main.ts` (реальный запуск `git` через `execFile`/`spawn`) и `graph/contract.ts`;
 - `panel/use-worktrees.ts` (сетевой кеш), `panel/use-panel.ts`;
 - `widget/store.ts`, `widget/style.ts`, `panel/tree-style.ts`, `graph/graph-style.ts`, `tab-style.ts`;
 - `project.ts` напрямую (его `projectSource` проверяется через ре-экспорт из `rows.ts`), `definition.ts`, `window.tsx`, `gui.tsx`.

@@ -88,7 +88,7 @@ export const GitLog = Ipc.define({
 })
 ```
 
-`src/gui/graph/main.ts` предоставляет реализацию: `execFile("git", args)` с таймаутом 10 с и буфером 8 МБ, без shell. `GraphView` получает клиент `ctx.main(GitLog)` и грузит историю страницами по 100 коммитов.
+`src/gui/graph/main.ts` предоставляет реализацию: git запускается с массивом аргументов, без shell; чтение истории ограничено 10 с, `git fetch` по кнопке Fetch — 15 с, потоковое перечисление remote-коммитов для push-состояния — 3 с. `GraphView` получает клиент `ctx.main(GitLog)`, грузит историю страницами по 100 коммитов и запрашивает push-вид: выбранный remote, только локальные коммиты или fetch.
 
 ## Store.global
 

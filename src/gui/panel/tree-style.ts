@@ -243,6 +243,12 @@ export const TREE_STYLE = `
   transform-origin: center;
 }
 
+/* A marker that was absent before: it slides in instead of flashing a changed number. */
+.ow-delta-enter {
+  animation: ow-delta-appear 260ms ease-out;
+  transform-origin: center;
+}
+
 .ow-delta-leaving {
   position: absolute;
   top: 0;
@@ -276,9 +282,21 @@ export const TREE_STYLE = `
   }
 }
 
+@keyframes ow-delta-appear {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.9);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .ow-delta-entering,
-  .ow-delta-leaving {
+  .ow-delta-leaving,
+  .ow-delta-enter {
     animation: none;
   }
 

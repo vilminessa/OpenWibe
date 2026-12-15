@@ -70,12 +70,14 @@ src/
 | Файл | Назначение |
 | --- | --- |
 | `gui/panel/AgentsView.tsx` | Вкладка Agents: глобальный итог, проекты, worktree-секции, ветки, досинхронизация дочерних сессий и VCS. |
-| `gui/panel/GitView.tsx` | Вкладка Git: выбор worktree, дебаунс, VCS-статусы и diff через `createLatest`, события файлов/веток/worktree, итоги. |
+| `gui/panel/GitView.tsx` | Вкладка Git: выбор worktree, дебаунс, VCS-статусы и diff через `createLatest`, события файлов/шагов/веток/worktree, опрос видимой вкладки, итоги. |
 | `gui/panel/GitTree.tsx` | Ленивое дерево файлов через `file.list`, маркеры изменений, инвалидация кеша по событиям, подписка `subscribeFileEvents`. |
+| `gui/panel/file-events.ts` | `stepTouchesWorktree`: относится ли событие шага (`files`, `directory`) к показанному worktree. |
 | `gui/panel/rows.ts` | Чистые хелперы строк: метки, группировка агентов, пути, дерево, diff, итоги директорий, ошибки. |
 | `gui/panel/use-worktrees.ts` | Общий кеш списка worktree на сервер и проект (30 с) поверх `createLatest`. |
 | `gui/panel/use-panel.ts` | `useOptionalPanel`: `PanelFrame` или `undefined` вне панели (в виджете). |
 | `gui/panel/debounce.ts` | `debounced`: значение источника доходит до результата после `ms` тишины. |
+| `gui/panel/poll.ts` | `createPoll`: таймер опроса, который перепланирует сам себя и тикает только пока `enabled()`, с инъекцией `schedule`/`cancel` для тестов. |
 | `gui/panel/sync-retry.ts` | `createSyncRetries`: ограниченное число повторов keyed-синхронизации. |
 | `gui/panel/AnimatedChange.tsx` | Анимированный счётчик `+add −del` с identity строки и reduced-motion. |
 | `gui/panel/tree-style.ts` | CSS дерева и diff-панели (`TREE_STYLE`). |
@@ -84,9 +86,10 @@ src/
 
 | Файл | Назначение |
 | --- | --- |
-| `gui/graph/GraphView.tsx` | Вкладка Graph: пагинация `GitLog`, дедупликация коммитов, переключатель all/current, относительное время, SVG-дорожки. |
+| `gui/graph/GraphView.tsx` | Вкладка Graph: пагинация `GitLog`, дедупликация коммитов, переключатель all/current, remote-чипы, Local only, Fetch, маркеры pushed/local, ahead/behind, относительное время, SVG-дорожки. |
 | `gui/graph/contract.ts` | `Ipc.define` контракт `GitLog` (`openwibe.gitlog`) и Effect-схемы страницы/запроса. |
-| `gui/graph/main.ts` | Main-процесс: `ctx.provide(GitLog, ...)`, `execFile("git", args)` с таймаутом, буфером и `signal`. |
+| `gui/graph/main.ts` | Main-процесс: `ctx.provide(GitLog, ...)`, git без shell, fetch по `refresh` и потоковый `rev-list` для push-состояния с таймаутами, `signal` и убийством дерева процессов. |
+| `gui/graph/pushed.ts` | Push-состояние: `remoteArgs`, `remoteIsPattern`, потоковый матчер `rev-list`, `withPushStatus`, `parseUpstreamTrack`. |
 | `gui/graph/log.ts` | Аргументы `git log`, парсинг вывода и refs, клампы, сообщение об ошибке. |
 | `gui/graph/lanes.ts` | Раскладка коммитов по дорожкам (`layoutLanes`) и палитра `LANE_COLORS`. |
 | `gui/graph/graph-style.ts` | CSS вкладки Graph и константы `ROW_HEIGHT`, `LANE_WIDTH`, `MAX_GRAPH_WIDTH`. |
@@ -99,6 +102,6 @@ src/
 | `gui/i18n/ru.ts` | Русский каталог, типизированный `Record<MessageKey, string>`. |
 | `gui/components/SubagentBadge.tsx` | Пилюля с числом субагентов (компактная и обычная); при нуле ничего не рисует. |
 
-Рядом с модулями лежат `*.test.ts` (13 файлов); их покрытие описано в [[Engineering/Testing]].
+Рядом с модулями лежат `*.test.ts` (24 файла); их покрытие описано в [[Engineering/Testing]].
 
 См. также [[Architecture/Overview]], [[Architecture/GUI-Runtime]], [[Engineering/Testing]], [[Engineering/Reactivity-Patterns]].

@@ -35,13 +35,13 @@ createEffect(() => {
 })
 ```
 
-Так написаны `debounce.ts`, эффект синхронизации дочерних сессий в `AgentsView.tsx`, эффект `open` в `WibeWidget.tsx` и эффект, снимающий live-размер после сохранения.
+Так написаны `debounce.ts`, эффект синхронизации дочерних сессий в `AgentsView.tsx`, эффект `open` в `WibeWidget.tsx` и эффект, снимающий live-размер после сохранения. Эффект же пересоздаёт условный опрос: `GitView.tsx` создаёт `createPoll` (`panel/poll.ts`) только пока вкладка видима и документ не скрыт, а `onCleanup` внутри эффекта останавливает таймер при смене условия.
 
 Когда нужен явный список зависимостей или отложенный первый запуск, используется `on(...)`:
 
 ```ts
 createEffect(on(visible, (shown) => { ... }))                       // GraphView: часы
-createEffect(on(() => [visible(), directory(), all()] as const, ...)) // GraphView: первая страница
+createEffect(on(() => [visible(), directory(), all(), remote(), localOnly()] as const, ...)) // GraphView: первая страница
 createEffect(on(() => [state().x, state().y, ...] as const, ...))     // WibeWidget: keepOnScreen
 createEffect(on(() => props.refresh, ..., { defer: true }))          // GitTree: перечитать кеш
 createEffect(on(() => ({ identity, value }), ..., { defer: true }))  // AnimatedChange
@@ -103,7 +103,7 @@ createEffect(on(() => ({ identity, value }), ..., { defer: true }))  // Animated
 
 Всё, что живёт дольше рендера, снимается в `onCleanup`:
 
-- `GitView.tsx` — отписки от `vcs.branch.updated` и `worktree.updated`, `subscribeFileEvents`, таймеры refresh/resync;
+- `GitView.tsx` — отписки от `vcs.branch.updated`, `worktree.updated`, `session.step.ended` и `session.step.failed`, `subscribeFileEvents`, слушатель `visibilitychange`, `dispose` опроса, таймеры refresh/resync;
 - `GitTree.tsx` — `AbortController` для `file.list`, отписка от событий файлов, таймер склейки событий;
 - `GraphView.tsx` — инкремент `generation`, `abort()` контроллера, `clearInterval` часов;
 - `WibeWidget.tsx` — слушатели `window` (resize, pointermove/up/cancel, blur), `ResizeObserver`, `requestAnimationFrame`, таймер анимации;
