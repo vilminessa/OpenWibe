@@ -133,7 +133,7 @@ export const TREE_STYLE = `
 }
 
 .ow-tree-name {
-  flex: 1 1 auto;
+  flex: 0 1 auto;
   align-self: center;
   min-width: 0;
   overflow: hidden;

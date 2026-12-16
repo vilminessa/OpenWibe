@@ -2,6 +2,7 @@ import type { Context, MountedSession, PanelTab } from "@opencode/plugin/gui"
 import { Command, MenuItem, Panel, Style } from "@opencode/plugin/gui"
 import type { JSX } from "solid-js"
 import { createSignal, Match, Show, Switch } from "solid-js"
+import { LEADER_STYLE } from "./components/leader-style"
 import { t } from "./copy"
 import { readProjectCounts } from "./counts"
 import { GRAPH_STYLE } from "./graph/graph-style"
@@ -73,6 +74,7 @@ export function registerPanel(ctx: Context): void {
   ctx.add(Style, TREE_STYLE)
   ctx.add(Style, GRAPH_STYLE)
   ctx.add(Style, STATS_STYLE)
+  ctx.add(Style, LEADER_STYLE)
   const tabs: Record<string, PanelTab> = {
     [AGENTS]: {
       id: AGENTS,

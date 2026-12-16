@@ -4,6 +4,7 @@ import type { JSX } from "solid-js"
 import { createEffect, createMemo, For, Show } from "solid-js"
 import { createStore } from "solid-js/store"
 import { SubagentBadge } from "../components/SubagentBadge"
+import { Leader } from "../components/Leader"
 import { plural, t } from "../copy"
 import type { CountsProject, ProjectCounts } from "../counts"
 import {
@@ -421,7 +422,12 @@ function ShellList(props: { shells: readonly ShellActivity[] }): JSX.Element {
             </span>
             <span class="ow-work-command">{t("shells.row")}</span>
             <Show when={shell.started}>
-              {(started) => <span class="ow-elapsed">{formatDuration(now() - started(), durationLabels())}</span>}
+              {(started) => (
+                <>
+                  <Leader />
+                  <span class="ow-elapsed">{formatDuration(now() - started(), durationLabels())}</span>
+                </>
+              )}
             </Show>
           </div>
         )}
@@ -502,9 +508,12 @@ function ActivityList(props: {
                     {activity().agent ?? activity().jobID}
                   </span>
                   <Show when={activity().description}>
-                    <span style={`${muted};flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap`}>
+                    <span style={`${muted};flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap`}>
                       {activity().description}
                     </span>
+                  </Show>
+                  <Show when={activity().started || activityLabel(props.root, activity())}>
+                    <Leader />
                   </Show>
                   <Show when={activity().started}>
                     {(started) => (

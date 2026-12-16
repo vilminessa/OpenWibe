@@ -5,6 +5,7 @@ import type { JSX } from "solid-js"
 import { createEffect, createMemo, Index, on, onCleanup, Show } from "solid-js"
 import { createStore } from "solid-js/store"
 import { t } from "../copy"
+import { Leader } from "../components/Leader"
 import type { FileChange } from "../git"
 import { normalizePath } from "../worktrees"
 import { AnimatedChange } from "./AnimatedChange"
@@ -347,6 +348,8 @@ function TreeRow(props: {
     if (value === undefined || (value.additions === 0 && value.deletions === 0)) return undefined
     return value
   }
+  /** Whether the row has anything in its right column, so the leader only fills a gap that exists. */
+  const right = (): boolean => Boolean(props.detail) || props.change !== undefined || totals() !== undefined
   return (
     <button
       type="button"
@@ -366,6 +369,9 @@ function TreeRow(props: {
       <span class={props.type === "directory" ? "ow-tree-name ow-tree-name-dir" : "ow-tree-name ow-tree-name-file"}>
         {props.name}
       </span>
+      <Show when={right()}>
+        <Leader />
+      </Show>
       <Show when={props.detail}>
         <span class={props.detailError === true ? "ow-tree-detail ow-tree-detail-error" : "ow-tree-detail"}>
           {props.detail}
