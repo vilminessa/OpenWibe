@@ -62,6 +62,11 @@ export const en = {
   "command.toggleWidget": "Toggle the OpenWibe widget",
   "settings.title": "Widget settings",
   "settings.description": "Language and layout of the floating OpenWibe widget.",
+  "settings.section.language": "Language",
+  "settings.section.appearance": "Appearance",
+  "settings.section.git": "Git",
+  "settings.section.widget": "Widget",
+  "settings.section.about": "About the plugin",
   "settings.language": "Language",
   "settings.system": "System",
   "settings.blur": "Background blur",
@@ -69,9 +74,12 @@ export const en = {
   "settings.gitRefresh": "Auto-refresh the git tree",
   "settings.gitRefreshHint": "Re-read changes while the git tab is open, including edits made outside the agent.",
   "settings.gitRefreshInterval": "Refresh interval",
+  "settings.gitRefreshOff": "Turn auto-refresh on to pick an interval.",
   "settings.reset": "Reset widget layout",
   "settings.resetHint": "Returns the card to the dock with its default size.",
   "settings.hostLocale": "App language: {{locale}}",
+  "settings.about.version": "Version {{version}}",
+  "settings.about.license": "License {{license}}",
 } as const
 
 /** Every key the English catalog defines; other locales provide the same set. */

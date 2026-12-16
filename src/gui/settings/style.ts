@@ -1,19 +1,29 @@
 /**
  * The widget settings view's CSS. It follows the widget's neutral translucent grays, so it reads under both the
- * light and the dark theme.
+ * light and the dark theme. The layout answers to the card's width, not the window's: `.ow-settings` is the outer
+ * query container for the section grid, and every section is one for its rows. The grid sits in a child of the
+ * container, since a container cannot query itself.
  */
 export const SETTINGS_STYLE = `
 .ow-settings {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
+  container: ow-settings / inline-size;
+  min-inline-size: 0;
   padding: 14px;
 }
 
+.ow-settings-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  min-inline-size: 0;
+}
+
 .ow-settings-head {
+  grid-column: 1 / -1;
   display: flex;
   flex-direction: column;
   gap: 4px;
+  min-inline-size: 0;
 }
 
 .ow-settings-title {
@@ -25,78 +35,139 @@ export const SETTINGS_STYLE = `
 .ow-settings-description {
   margin: 0;
   opacity: 0.65;
+  overflow-wrap: break-word;
 }
 
 .ow-settings-section {
+  container: ow-section / inline-size;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
+  min-inline-size: 0;
 }
 
-.ow-settings-label {
+.ow-settings-section-title {
+  margin: 0;
   font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.04em;
   text-transform: uppercase;
+  text-align: start;
   opacity: 0.7;
 }
 
-.ow-settings-choices {
-  display: inline-flex;
-  align-self: flex-start;
+.ow-settings-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: center;
+  gap: 6px;
+  min-inline-size: 0;
+}
+
+.ow-settings-row-text {
+  display: flex;
+  flex-direction: column;
   gap: 2px;
-  padding: 2px;
-  border-radius: 999px;
-  background: rgba(127, 127, 127, 0.14);
+  min-inline-size: 0;
 }
 
-.ow-settings-choice {
-  border: 0;
-  border-radius: 999px;
-  padding: 3px 12px;
-  background: transparent;
-  color: inherit;
-  font: inherit;
+.ow-settings-row-title {
   font-size: 12px;
-  opacity: 0.7;
-  cursor: pointer;
+  font-weight: 600;
+  line-height: 1.3;
 }
 
-.ow-settings-choice[data-active="true"] {
-  background: rgba(127, 127, 127, 0.28);
-  opacity: 1;
+.ow-settings-row-description {
+  font-size: 11px;
+  line-height: 1.35;
+  opacity: 0.65;
+  overflow-wrap: break-word;
+}
+
+.ow-settings-control {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+.ow-settings-control > * {
+  max-inline-size: 100%;
+}
+
+.ow-settings-status {
+  font-size: 11px;
+  line-height: 1.35;
+  opacity: 0.6;
+  overflow-wrap: break-word;
 }
 
 .ow-settings-hint {
   font-size: 11px;
   opacity: 0.6;
+  overflow-wrap: break-word;
 }
 
-.ow-settings-select {
-  align-self: flex-start;
-  padding: 3px 8px;
-  border: 1px solid rgba(127, 127, 127, 0.4);
-  border-radius: 6px;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  font-size: 12px;
+.ow-settings-details {
+  min-inline-size: 0;
+}
+
+.ow-settings-details > summary {
   cursor: pointer;
 }
 
-.ow-settings-action {
-  align-self: flex-start;
-  padding: 4px 12px;
-  border: 1px solid rgba(127, 127, 127, 0.4);
-  border-radius: 6px;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  font-size: 12px;
-  cursor: pointer;
+.ow-settings-about {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-block-start: 6px;
+  font-size: 11px;
+  opacity: 0.65;
+  overflow-wrap: anywhere;
 }
 
-.ow-settings-action:hover {
-  background: rgba(127, 127, 127, 0.16);
+/* Two columns of section cards once the card itself is wide enough; never more than two. */
+@container ow-settings (min-width: 520px) {
+  .ow-settings-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .ow-settings-section {
+    padding-block: 10px;
+    padding-inline: 12px;
+    border: 1px solid color-mix(in srgb, currentColor 12%, transparent);
+    border-radius: 10px;
+    background: color-mix(in srgb, currentColor 4%, transparent);
+  }
+
+  .ow-settings-section[data-span="full"] {
+    grid-column: 1 / -1;
+  }
+}
+
+/* A compact row moves its control beside the text as soon as the section is wide enough; a full row, such as one
+   with a button, waits for more room. */
+@container ow-section (min-width: 320px) {
+  .ow-settings-row[data-control="compact"] {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .ow-settings-row[data-control="compact"] .ow-settings-control {
+    align-items: flex-end;
+    justify-self: end;
+  }
+}
+
+@container ow-section (min-width: 420px) {
+  .ow-settings-row[data-control="full"] {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .ow-settings-row[data-control="full"] .ow-settings-control {
+    align-items: flex-end;
+    justify-self: end;
+  }
 }
 `

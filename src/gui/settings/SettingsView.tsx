@@ -1,7 +1,8 @@
 import type { Persisted } from "@opencode/plugin/gui"
 import { usePlugin } from "@opencode/plugin/gui"
 import type { JSX } from "solid-js"
-import { For, Show } from "solid-js"
+import { Show } from "solid-js"
+import pkg from "../../../package.json"
 import type { CopyLocale } from "../copy"
 import { t } from "../copy"
 import { AUTO_WIDGET_HEIGHT, DEFAULT_WIDGET_WIDTH } from "../widget/store"
@@ -10,9 +11,41 @@ import type { SettingsState } from "./store"
 import { GIT_REFRESH_PRESETS, gitAutoRefreshEnabled, gitRefreshInterval } from "./store"
 
 /**
+ * One setting: its text on one side and its control on the other. A `compact` row (a switch or a select) moves the
+ * control beside the text as soon as the section is wide enough; a `full` row (a button) waits for more room. The
+ * CSS decides that from the section's own width, so the row only names what it holds.
+ */
+function SettingRow(props: {
+  title: string
+  description?: string
+  status?: string
+  control: "compact" | "full"
+  kind: "select" | "switch" | "button"
+  children: JSX.Element
+}): JSX.Element {
+  return (
+    <div class="ow-settings-row" data-control={props.control}>
+      <div class="ow-settings-row-text">
+        <span class="ow-settings-row-title">{props.title}</span>
+        <Show when={props.description !== undefined}>
+          <span class="ow-settings-row-description">{props.description}</span>
+        </Show>
+        <Show when={props.status !== undefined}>
+          <span class="ow-settings-status">{props.status}</span>
+        </Show>
+      </div>
+      <div class="ow-settings-control" data-kind={props.kind}>
+        {props.children}
+      </div>
+    </div>
+  )
+}
+
+/**
  * The widget's Settings view: the language of the plugin's own copy (following the app, or English/Russian), the
- * app's language for transparency, the card's background blur, the git tree's auto-refresh and interval, and a
- * reset of its saved place and size.
+ * app's language for transparency, the card's background blur, the git tree's auto-refresh and interval, a reset of
+ * its saved place and size, and a collapsed note about the plugin. The sections form a grid that follows the card's
+ * width from one to two columns; each row inside a section follows its section's width.
  */
 export function SettingsView(props: {
   settings: Persisted<SettingsState, SettingsState>
@@ -25,6 +58,11 @@ export function SettingsView(props: {
     props.settings.update((draft) => {
       draft.locale = locale
     })
+  }
+  // The select's value: the saved choice, or "system" for following the app's language.
+  const language = (): string => chosen() ?? "system"
+  const chooseLanguage = (value: string): void => {
+    choose(value === "en" || value === "ru" ? value : undefined)
   }
   // An absent value is the default: the blur is on unless it was explicitly turned off.
   const blurred = () => props.settings.value.blur !== false
@@ -45,6 +83,11 @@ export function SettingsView(props: {
       draft.gitRefreshMs = ms
     })
   }
+  // The presets, plus the saved interval when it is not one of them, so the select never shows a value it lacks.
+  const refreshOptions = (): { value: string; label: string }[] => {
+    const values = [...new Set<number>([...GIT_REFRESH_PRESETS, gitRefreshMs()])].sort((a, b) => a - b)
+    return values.map((ms) => ({ value: String(ms), label: `${ms / 1000}${t("duration.s")}` }))
+  }
   const resetLayout = (): void => {
     props.widget.update((draft) => {
       draft.x = 0
@@ -59,82 +102,91 @@ export function SettingsView(props: {
 
   return (
     <div class="ow-settings">
-      <header class="ow-settings-head">
-        <h2 class="ow-settings-title">{t("settings.title")}</h2>
-        <p class="ow-settings-description">{t("settings.description")}</p>
-      </header>
-      <section class="ow-settings-section">
-        <span class="ow-settings-label">{t("settings.language")}</span>
-        <div class="ow-settings-choices" role="group" aria-label={t("settings.language")}>
-          <button
-            type="button"
-            class="ow-settings-choice"
-            data-active={chosen() === undefined ? "true" : "false"}
-            onClick={() => choose(undefined)}
+      <div class="ow-settings-grid">
+        <header class="ow-settings-head">
+          <h2 class="ow-settings-title">{t("settings.title")}</h2>
+          <p class="ow-settings-description">{t("settings.description")}</p>
+        </header>
+        <section class="ow-settings-section">
+          <h3 class="ow-settings-section-title">{t("settings.section.language")}</h3>
+          <SettingRow title={t("settings.language")} control="compact" kind="select">
+            <ctx.ui.Select
+              label={t("settings.language")}
+              value={language()}
+              options={[
+                { value: "system", label: t("settings.system") },
+                { value: "en", label: "English" },
+                { value: "ru", label: "Русский" },
+              ]}
+              onChange={chooseLanguage}
+            />
+          </SettingRow>
+          <span class="ow-settings-hint">{t("settings.hostLocale", { locale: props.hostLocale })}</span>
+        </section>
+        <section class="ow-settings-section">
+          <h3 class="ow-settings-section-title">{t("settings.section.appearance")}</h3>
+          <SettingRow
+            title={t("settings.blur")}
+            description={t("settings.blurHint")}
+            control="compact"
+            kind="switch"
           >
-            {t("settings.system")}
-          </button>
-          <button
-            type="button"
-            class="ow-settings-choice"
-            data-active={chosen() === "en" ? "true" : "false"}
-            onClick={() => choose("en")}
+            <ctx.ui.Switch label={t("settings.blur")} hideLabel checked={blurred()} onChange={setBlur} />
+          </SettingRow>
+        </section>
+        <section class="ow-settings-section" data-span="full">
+          <h3 class="ow-settings-section-title">{t("settings.section.git")}</h3>
+          <SettingRow
+            title={t("settings.gitRefresh")}
+            description={t("settings.gitRefreshHint")}
+            control="compact"
+            kind="switch"
           >
-            English
-          </button>
-          <button
-            type="button"
-            class="ow-settings-choice"
-            data-active={chosen() === "ru" ? "true" : "false"}
-            onClick={() => choose("ru")}
+            <ctx.ui.Switch
+              label={t("settings.gitRefresh")}
+              hideLabel
+              checked={gitAutoRefresh()}
+              onChange={setGitAutoRefresh}
+            />
+          </SettingRow>
+          <SettingRow
+            title={t("settings.gitRefreshInterval")}
+            status={gitAutoRefresh() ? undefined : t("settings.gitRefreshOff")}
+            control="compact"
+            kind="select"
           >
-            Русский
-          </button>
-        </div>
-        <span class="ow-settings-hint">{t("settings.hostLocale", { locale: props.hostLocale })}</span>
-      </section>
-      <section class="ow-settings-section">
-        <ctx.ui.Switch
-          label={t("settings.blur")}
-          description={t("settings.blurHint")}
-          checked={blurred()}
-          onChange={setBlur}
-        />
-      </section>
-      <section class="ow-settings-section">
-        <ctx.ui.Switch
-          label={t("settings.gitRefresh")}
-          description={t("settings.gitRefreshHint")}
-          checked={gitAutoRefresh()}
-          onChange={setGitAutoRefresh}
-        />
-        <Show when={gitAutoRefresh()}>
-          <label class="ow-settings-label" for="ow-git-refresh">
-            {t("settings.gitRefreshInterval")}
-          </label>
-          <select
-            id="ow-git-refresh"
-            class="ow-settings-select"
-            value={gitRefreshMs()}
-            onChange={(event) => setGitRefreshMs(Number(event.currentTarget.value))}
+            <ctx.ui.Select
+              label={t("settings.gitRefreshInterval")}
+              value={String(gitRefreshMs())}
+              options={refreshOptions()}
+              disabled={!gitAutoRefresh()}
+              onChange={(value) => setGitRefreshMs(Number(value))}
+            />
+          </SettingRow>
+        </section>
+        <section class="ow-settings-section" data-span="full">
+          <h3 class="ow-settings-section-title">{t("settings.section.widget")}</h3>
+          <SettingRow
+            title={t("settings.reset")}
+            description={t("settings.resetHint")}
+            control="full"
+            kind="button"
           >
-            <For each={GIT_REFRESH_PRESETS}>
-              {(ms) => (
-                <option value={ms}>
-                  {ms / 1000}
-                  {t("duration.s")}
-                </option>
-              )}
-            </For>
-          </select>
-        </Show>
-      </section>
-      <section class="ow-settings-section">
-        <button type="button" class="ow-settings-action" onClick={resetLayout}>
-          {t("settings.reset")}
-        </button>
-        <span class="ow-settings-hint">{t("settings.resetHint")}</span>
-      </section>
+            <ctx.ui.Button icon="reset" onClick={resetLayout}>
+              {t("settings.reset")}
+            </ctx.ui.Button>
+          </SettingRow>
+        </section>
+        <section class="ow-settings-section" data-span="full">
+          <details class="ow-settings-details">
+            <summary class="ow-settings-section-title">{t("settings.section.about")}</summary>
+            <div class="ow-settings-about">
+              <span>{t("settings.about.version", { version: pkg.version })}</span>
+              <span>{t("settings.about.license", { license: pkg.license })}</span>
+            </div>
+          </details>
+        </section>
+      </div>
     </div>
   )
 }
