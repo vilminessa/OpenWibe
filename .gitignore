@@ -2,3 +2,6 @@ node_modules/
 dist/
 *.log
 .DS_Store
+
+# Local roadmap plan of the OpenWibe Roadmap tab (kept out of the repository by decision)
+.openwibe/
