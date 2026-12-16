@@ -1,6 +1,7 @@
 import type { Persisted, SetupContext } from "@opencode/plugin/gui"
 import { Command, Slot, Style } from "@opencode/plugin/gui"
 import { createEffect, on } from "solid-js"
+import { configureLeaders } from "./components/leader-setting"
 import { configureCopy, setCopyLocale, t } from "./copy"
 import type { definition } from "./definition"
 import type { SettingsState } from "./settings/store"
@@ -36,6 +37,7 @@ export function registerWidget(ctx: SetupContext<typeof definition>): void {
   // The saved choice is applied before the first paint too: the effect alone would start after it.
   setCopyLocale(ctx.stores.settings.value.locale)
   createEffect(on(() => ctx.stores.settings.value.locale, (locale) => setCopyLocale(locale)))
+  configureLeaders(() => ctx.stores.settings.value.leaders)
   ctx.add(Style, STYLE)
   ctx.add(Style, SETTINGS_STYLE)
   ctx.add(Slot, {

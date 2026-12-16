@@ -3,6 +3,7 @@ import { usePlugin } from "@opencode/plugin/gui"
 import type { JSX } from "solid-js"
 import { Show } from "solid-js"
 import pkg from "../../../package.json"
+import { Leader } from "../components/Leader"
 import type { CopyLocale } from "../copy"
 import { t } from "../copy"
 import { AUTO_WIDGET_HEIGHT, DEFAULT_WIDGET_WIDTH } from "../widget/store"
@@ -71,6 +72,13 @@ export function SettingsView(props: {
       draft.blur = enabled
     })
   }
+  // An absent value is the default: the leader lines are on unless they were explicitly turned off.
+  const leaders = () => props.settings.value.leaders !== false
+  const setLeaders = (enabled: boolean): void => {
+    props.settings.update((draft) => {
+      draft.leaders = enabled
+    })
+  }
   const gitAutoRefresh = () => gitAutoRefreshEnabled(props.settings.value.gitAutoRefresh)
   const setGitAutoRefresh = (enabled: boolean): void => {
     props.settings.update((draft) => {
@@ -133,6 +141,19 @@ export function SettingsView(props: {
           >
             <ctx.ui.Switch label={t("settings.blur")} hideLabel checked={blurred()} onChange={setBlur} />
           </SettingRow>
+          <SettingRow
+            title={t("settings.leaders")}
+            description={t("settings.leadersHint")}
+            control="compact"
+            kind="switch"
+          >
+            <ctx.ui.Switch label={t("settings.leaders")} hideLabel checked={leaders()} onChange={setLeaders} />
+          </SettingRow>
+          <span class="ow-settings-preview" aria-hidden="true">
+            <span class="ow-settings-preview-name">example.ts</span>
+            <Leader />
+            <span class="ow-settings-preview-value">+3 −1</span>
+          </span>
         </section>
         <section class="ow-settings-section" data-span="full">
           <h3 class="ow-settings-section-title">{t("settings.section.git")}</h3>

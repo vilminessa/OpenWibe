@@ -110,6 +110,33 @@ export const SETTINGS_STYLE = `
   overflow-wrap: break-word;
 }
 
+/* A demo row for the leader lines: the same name/leader/value pattern as a real row, kept narrow. */
+.ow-settings-preview {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  inline-size: 100%;
+  max-inline-size: 240px;
+  min-inline-size: 0;
+  padding-inline: 2px;
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.ow-settings-preview-name,
+.ow-settings-preview-value {
+  flex: none;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+.ow-settings-preview-name {
+  opacity: 0.65;
+}
+
+.ow-settings-preview-value {
+  opacity: 0.55;
+}
+
 .ow-settings-details {
   min-inline-size: 0;
 }

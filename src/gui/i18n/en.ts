@@ -71,6 +71,8 @@ export const en = {
   "settings.system": "System",
   "settings.blur": "Background blur",
   "settings.blurHint": "Turn it off if dragging the widget lags.",
+  "settings.leaders": "Leader lines",
+  "settings.leadersHint": "Dotted lines that fill the gap between a row's text and its right column.",
   "settings.gitRefresh": "Auto-refresh the git tree",
   "settings.gitRefreshHint": "Re-read changes while the git tab is open, including edits made outside the agent.",
   "settings.gitRefreshInterval": "Refresh interval",

@@ -3,13 +3,15 @@ import { Schema } from "effect"
 
 /**
  * The plugin's own settings, one value for the app: the language of the OpenWibe copy, or none to follow the app's
- * language, whether the widget's background is blurred, and whether the git tree refreshes itself and how often.
- * Every field is optional, so a value saved before it existed still parses; an absent `blur` means the blur is on,
- * an absent `gitAutoRefresh` means it is on, and an absent `gitRefreshMs` means {@link GIT_REFRESH_DEFAULT_MS}.
+ * language, whether the widget's background is blurred, whether rows draw their dotted leader lines, and whether
+ * the git tree refreshes itself and how often. Every field is optional, so a value saved before it existed still
+ * parses; an absent `blur` means the blur is on, an absent `leaders` means the leaders are on, an absent
+ * `gitAutoRefresh` means it is on, and an absent `gitRefreshMs` means {@link GIT_REFRESH_DEFAULT_MS}.
  */
 export const SettingsSchema = Schema.Struct({
   locale: Schema.optional(Schema.Literals(["en", "ru"])),
   blur: Schema.optional(Schema.Boolean),
+  leaders: Schema.optional(Schema.Boolean),
   gitAutoRefresh: Schema.optional(Schema.Boolean),
   gitRefreshMs: Schema.optional(Schema.Number),
 })

@@ -28,6 +28,16 @@ describe("settings schema", () => {
     expect(decode({ locale: "en", blur: true })).toEqual({ locale: "en", blur: true })
   })
 
+  test("the leaders setting decodes, and a value saved before it existed still parses", () => {
+    expect(decode({ leaders: false })).toEqual({ leaders: false })
+    expect(decode({ leaders: true })).toEqual({ leaders: true })
+    expect(decode({ locale: "ru", blur: true, gitRefreshMs: 5000 })).toEqual({
+      locale: "ru",
+      blur: true,
+      gitRefreshMs: 5000,
+    })
+  })
+
   test("the git refresh fields decode", () => {
     expect(decode({ gitAutoRefresh: false })).toEqual({ gitAutoRefresh: false })
     expect(decode({ gitRefreshMs: 5000 })).toEqual({ gitRefreshMs: 5000 })

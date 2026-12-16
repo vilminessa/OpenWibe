@@ -73,6 +73,8 @@ export const ru: Record<MessageKey, string> = {
   "settings.system": "Системный",
   "settings.blur": "Размытие фона",
   "settings.blurHint": "Выключите, если перетаскивание виджета лагает.",
+  "settings.leaders": "Линии-лидеры",
+  "settings.leadersHint": "Точечные линии, заполняющие промежуток между текстом строки и правой колонкой.",
   "settings.gitRefresh": "Автообновление git-дерева",
   "settings.gitRefreshHint": "Перечитывать изменения, пока открыта вкладка Git, включая правки вне агента.",
   "settings.gitRefreshInterval": "Интервал обновления",
