@@ -79,6 +79,13 @@ export function SettingsView(props: {
       draft.leaders = enabled
     })
   }
+  // An absent value is the default: zero-valued indicators are hidden unless they were explicitly asked for.
+  const hideZero = () => props.settings.value.hideZero !== false
+  const setHideZero = (enabled: boolean): void => {
+    props.settings.update((draft) => {
+      draft.hideZero = enabled
+    })
+  }
   const gitAutoRefresh = () => gitAutoRefreshEnabled(props.settings.value.gitAutoRefresh)
   const setGitAutoRefresh = (enabled: boolean): void => {
     props.settings.update((draft) => {
@@ -154,6 +161,14 @@ export function SettingsView(props: {
             <Leader />
             <span class="ow-settings-preview-value">+3 −1</span>
           </span>
+          <SettingRow
+            title={t("settings.hideZero")}
+            description={t("settings.hideZeroHint")}
+            control="compact"
+            kind="switch"
+          >
+            <ctx.ui.Switch label={t("settings.hideZero")} hideLabel checked={hideZero()} onChange={setHideZero} />
+          </SettingRow>
         </section>
         <section class="ow-settings-section" data-span="full">
           <h3 class="ow-settings-section-title">{t("settings.section.git")}</h3>

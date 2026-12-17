@@ -38,6 +38,12 @@ describe("settings schema", () => {
     })
   })
 
+  test("the hideZero setting decodes, and a value saved before it existed still parses", () => {
+    expect(decode({ hideZero: false })).toEqual({ hideZero: false })
+    expect(decode({ hideZero: true })).toEqual({ hideZero: true })
+    expect(decode({ locale: "ru", leaders: false })).toEqual({ locale: "ru", leaders: false })
+  })
+
   test("the git refresh fields decode", () => {
     expect(decode({ gitAutoRefresh: false })).toEqual({ gitAutoRefresh: false })
     expect(decode({ gitRefreshMs: 5000 })).toEqual({ gitRefreshMs: 5000 })

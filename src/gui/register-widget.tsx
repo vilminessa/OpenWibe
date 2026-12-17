@@ -2,6 +2,7 @@ import type { Persisted, SetupContext } from "@opencode/plugin/gui"
 import { Command, Slot, Style } from "@opencode/plugin/gui"
 import { createEffect, on } from "solid-js"
 import { configureLeaders } from "./components/leader-setting"
+import { configureZeroDisplay } from "./components/zero-setting"
 import { configureCopy, setCopyLocale, t } from "./copy"
 import type { definition } from "./definition"
 import type { SettingsState } from "./settings/store"
@@ -39,6 +40,7 @@ export function registerWidget(ctx: SetupContext<typeof definition>): void {
   setCopyLocale(ctx.stores.settings.value.locale)
   createEffect(on(() => ctx.stores.settings.value.locale, (locale) => setCopyLocale(locale)))
   configureLeaders(() => ctx.stores.settings.value.leaders)
+  configureZeroDisplay(() => ctx.stores.settings.value.hideZero)
   // One speed sampler for the whole window, owned by the plugin rather than by the view that shows it, so switching
   // tabs or remounting the agents view keeps the live readings.
   configureSpeeds(() => ctx.servers.get("sidecar")?.data)

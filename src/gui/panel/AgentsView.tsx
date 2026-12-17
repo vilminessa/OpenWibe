@@ -6,6 +6,7 @@ import { createStore } from "solid-js/store"
 import { useAggregate } from "../aggregate"
 import { SubagentBadge } from "../components/SubagentBadge"
 import { Leader } from "../components/Leader"
+import { hideZeros, shown } from "../components/zero-setting"
 import { plural, t } from "../copy"
 import type { CountsProject, ProjectCounts } from "../counts"
 import { emptyGlobalCounts, emptyProjectCounts, OUTSIDE_WORKTREE } from "../counts"
@@ -241,7 +242,7 @@ export function AgentsView(props: { session: MountedSession }): JSX.Element {
   const content = (
     <div style="display:flex;flex-direction:column;gap:0.75em;padding:0.75em;font-size:0.9em">
       <header style="display:flex;align-items:baseline;gap:0.45em;flex-wrap:wrap">
-        <Show when={total() > 0}>
+        <Show when={shown(total(), hideZeros())}>
           <span aria-hidden="true" style="font-size:1.1em">
             ●
           </span>

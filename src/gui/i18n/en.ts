@@ -77,6 +77,8 @@ export const en = {
   "settings.blurHint": "Turn it off if dragging the widget lags.",
   "settings.leaders": "Leader lines",
   "settings.leadersHint": "Dotted lines that fill the gap between a row's text and its right column.",
+  "settings.hideZero": "Hide zero values",
+  "settings.hideZeroHint": "Hides indicators with nothing to count yet; turn it off to see every indicator at zero.",
   "settings.gitRefresh": "Auto-refresh the git tree",
   "settings.gitRefreshHint": "Re-read changes while the git tab is open, including edits made outside the agent.",
   "settings.gitRefreshInterval": "Refresh interval",

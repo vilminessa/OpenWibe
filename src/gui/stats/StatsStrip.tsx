@@ -3,6 +3,7 @@ import { usePlugin } from "@opencode/plugin/gui"
 import type { JSX } from "solid-js"
 import { createMemo, Show } from "solid-js"
 import { useAggregate } from "../aggregate"
+import { hideZeros, shown } from "../components/zero-setting"
 import { plural, t } from "../copy"
 import { useOptionalPanel } from "../panel/use-panel"
 import { useNow } from "./clock"
@@ -51,7 +52,7 @@ export function StatsStrip(props: { session: MountedSession; agents: number; spe
   const running = createMemo(() => shells().length)
   const hasJobs = () => typeof data().job?.list === "function"
   // The generation speed of the sessions the server is running, summed; undefined while nothing moves, so a
-  // stopped server shows no speed chip at all instead of a dash.
+  // stopped server has nothing to show.
   const speedTotal = createMemo((): number | undefined => {
     if (!visible()) return undefined
     const source = data()
@@ -64,6 +65,8 @@ export function StatsStrip(props: { session: MountedSession; agents: number; spe
     }
     return total > 0 ? total : undefined
   })
+  // The speed chip's value: the summed speed, or zero while nothing moves, so showing zeros still shows the chip.
+  const speedValue = createMemo(() => speedTotal() ?? 0)
   // Under the agents view the strip shares its clock; elsewhere it keeps one of its own, ticking while shells run.
   const now = useNow(running, visible)
 
@@ -76,6 +79,11 @@ export function StatsStrip(props: { session: MountedSession; agents: number; spe
     }
     return started
   })
+  // The longest command's elapsed time, read where it renders from the ticking clock; zero with nothing running.
+  const longestElapsed = (): number => {
+    const started = longest()
+    return started === undefined ? 0 : now() - started
+  }
 
   // Nothing to show yet: no agents, shells, tokens, cost, speed or running time.
   const allEmpty = (): boolean =>
@@ -99,50 +107,46 @@ export function StatsStrip(props: { session: MountedSession; agents: number; spe
 
   return (
     <div class="ow-stats">
-      <Show when={props.agents > 0}>
+      <Show when={shown(props.agents, hideZeros())}>
         <span class="ow-stat" title={plural("subagents.running", props.agents)}>
           <span class="ow-stat-value">● {props.agents}</span>
           <span class="ow-stat-label">{t("panel.agents")}</span>
         </span>
       </Show>
-      <Show when={hasJobs() && running() > 0}>
+      <Show when={hasJobs() && shown(running(), hideZeros())}>
         <span class="ow-stat">
           <span class="ow-stat-value">▣ {running()}</span>
           <span class="ow-stat-label">{t("shells.label")}</span>
         </span>
       </Show>
-      <Show when={totalTokens(tokenStats().tokens) > 0}>
+      <Show when={shown(totalTokens(tokenStats().tokens), hideZeros())}>
         <span class="ow-stat" title={tokenTitle()}>
           <span class="ow-stat-value">⇅ {formatTokens(totalTokens(tokenStats().tokens), locale())}</span>
           <span class="ow-stat-label">{t("stats.tokens")}</span>
         </span>
       </Show>
-      <Show when={tokenStats().cost > 0}>
+      <Show when={shown(tokenStats().cost, hideZeros())}>
         <span class="ow-stat">
           <span class="ow-stat-value">{formatUSD(tokenStats().cost, locale())}</span>
           <span class="ow-stat-label">{t("stats.cost")}</span>
         </span>
       </Show>
-      <Show when={speedTotal()}>
-        {(total) => (
-          <span class="ow-stat" title={t("stats.speedHint")}>
-            <span class="ow-stat-value">⚡ {formatTokens(total(), locale())}</span>
-            <span class="ow-stat-label">{t("stats.speed")}</span>
-          </span>
-        )}
+      <Show when={shown(speedValue(), hideZeros())}>
+        <span class="ow-stat" title={t("stats.speedHint")}>
+          <span class="ow-stat-value">⚡ {formatTokens(speedValue(), locale())}</span>
+          <span class="ow-stat-label">{t("stats.speed")}</span>
+        </span>
       </Show>
-      <Show when={longest()}>
-        {(started) => (
-          <span class="ow-stat">
-            <span class="ow-stat-value">
-              <span aria-hidden="true">⏱</span>
-              <span class="ow-elapsed">{formatDuration(now() - started(), durationLabels())}</span>
-            </span>
-            <span class="ow-stat-label">{t("stats.longest")}</span>
+      <Show when={shown(longestElapsed(), hideZeros())}>
+        <span class="ow-stat">
+          <span class="ow-stat-value">
+            <span aria-hidden="true">⏱</span>
+            <span class="ow-elapsed">{formatDuration(longestElapsed(), durationLabels())}</span>
           </span>
-        )}
+          <span class="ow-stat-label">{t("stats.longest")}</span>
+        </span>
       </Show>
-      <Show when={allEmpty()}>
+      <Show when={allEmpty() && hideZeros()}>
         <span class="ow-stats-muted">{t("agents.start")}</span>
       </Show>
       <Show when={hasJobs() && props.session.pending && !shellState().error}>

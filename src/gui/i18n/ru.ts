@@ -79,6 +79,8 @@ export const ru: Record<MessageKey, string> = {
   "settings.blurHint": "Выключите, если перетаскивание виджета лагает.",
   "settings.leaders": "Линии-лидеры",
   "settings.leadersHint": "Точечные линии, заполняющие промежуток между текстом строки и правой колонкой.",
+  "settings.hideZero": "Скрывать нулевые показатели",
+  "settings.hideZeroHint": "Скрывает индикаторы, которым пока нечего показать; выключите, чтобы видеть все индикаторы с нулём.",
   "settings.gitRefresh": "Автообновление git-дерева",
   "settings.gitRefreshHint": "Перечитывать изменения, пока открыта вкладка Git, включая правки вне агента.",
   "settings.gitRefreshInterval": "Интервал обновления",
