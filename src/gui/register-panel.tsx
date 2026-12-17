@@ -2,9 +2,9 @@ import type { Context, MountedSession, PanelTab } from "@opencode/plugin/gui"
 import { Command, MenuItem, Panel, Style } from "@opencode/plugin/gui"
 import type { JSX } from "solid-js"
 import { createSignal, Match, Show, Switch } from "solid-js"
+import { useAggregate } from "./aggregate"
 import { LEADER_STYLE } from "./components/leader-style"
 import { t } from "./copy"
-import { readProjectCounts } from "./counts"
 import { GRAPH_STYLE } from "./graph/graph-style"
 import { GraphView } from "./graph/GraphView"
 import { AgentsTabLabel, AgentsView } from "./panel/AgentsView"
@@ -144,7 +144,7 @@ export function registerPanel(ctx: Context): void {
   ctx.add(MenuItem, (): MenuItem | undefined => {
     const session = ctx.sessions.current()
     if (session === undefined) return undefined
-    const total = readProjectCounts(session.server.data, projectSource(session)).total
+    const total = useAggregate().project(projectSource(session)).total
     return {
       menu: "session.panel",
       id: AGENTS,

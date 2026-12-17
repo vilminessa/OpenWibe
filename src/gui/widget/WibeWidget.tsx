@@ -2,8 +2,8 @@ import type { MountedSession, Mutable, Persisted } from "@opencode/plugin/gui"
 import { usePlugin } from "@opencode/plugin/gui"
 import type { JSX } from "solid-js"
 import { createEffect, createMemo, createSignal, Match, on, onCleanup, Show, Switch } from "solid-js"
+import { useAggregate } from "../aggregate"
 import { SubagentBadge } from "../components/SubagentBadge"
-import { readProjectCounts } from "../counts"
 import { t } from "../copy"
 import { GraphView } from "../graph/GraphView"
 import { AgentsView } from "../panel/AgentsView"
@@ -68,6 +68,7 @@ export function WibeWidget(props: {
   settings: Persisted<SettingsState, SettingsState>
 }): JSX.Element {
   const ctx = usePlugin()
+  const aggregate = useAggregate()
   const [element, setElement] = createSignal<HTMLDivElement>()
   const [drag, setDrag] = createSignal<{ x: number; y: number }>()
   const [dragging, setDragging] = createSignal(false)
@@ -102,10 +103,10 @@ export function WibeWidget(props: {
   const blur = () => props.settings.value.blur !== false
   const session = (): MountedSession | undefined => ctx.sessions.current()
 
-  // The pill's count covers the whole project, like the titlebar counter; it follows the server's synced data.
+  // The pill's count covers the whole project, like the titlebar counter; it reads the shared aggregate.
   const total = createMemo(() => {
     const current = session()
-    return current === undefined ? 0 : readProjectCounts(current.server.data, projectSource(current)).total
+    return current === undefined ? 0 : aggregate.project(projectSource(current)).total
   })
 
   const placed = () => drag() !== undefined || state().placed

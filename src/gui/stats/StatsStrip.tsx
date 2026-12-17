@@ -2,12 +2,12 @@ import type { MountedSession } from "@opencode/plugin/gui"
 import { usePlugin } from "@opencode/plugin/gui"
 import type { JSX } from "solid-js"
 import { createMemo, Show } from "solid-js"
+import { useAggregate } from "../aggregate"
 import { plural, t } from "../copy"
 import { useOptionalPanel } from "../panel/use-panel"
 import { useNow } from "./clock"
 import type { DurationLabels } from "./format"
 import { formatDuration, formatTokens, formatUSD } from "./format"
-import { readShellStats, readTokenStats } from "./read"
 import type { ShellActivity } from "./shells"
 import { EMPTY_TOKENS, totalTokens } from "./tokens"
 
@@ -31,23 +31,20 @@ export function durationLabels(): DurationLabels {
 export function StatsStrip(props: { session: MountedSession; agents: number }): JSX.Element {
   const ctx = usePlugin()
   const panel = useOptionalPanel()
+  const aggregate = useAggregate()
   const visible = () => panel?.visible() ?? true
   const data = () => props.session.server.data
   const locale = () => ctx.locale.locale()
 
-  // A hidden panel aggregates nothing: the strip reads the server's stores only while visible, and the memos
-  // recompute them when it shows again.
+  // A hidden panel aggregates nothing: the strip reads the shared aggregate only while visible, and the consumer
+  // memos recompute when it shows again.
   const tokenStats = createMemo(() =>
-    visible() ? readTokenStats(data()) : { tokens: EMPTY_TOKENS, cost: 0, sessions: 0 },
+    visible() ? aggregate.tokens() : { tokens: EMPTY_TOKENS, cost: 0, sessions: 0 },
   )
   // The job store of an older server may be missing or throw; the strip then keeps its token half and says why.
   const shellState = createMemo((): { shells: ShellActivity[]; error: boolean } => {
     if (!visible()) return { shells: [], error: false }
-    try {
-      return { shells: readShellStats(data()), error: false }
-    } catch {
-      return { shells: [], error: true }
-    }
+    return { shells: aggregate.shells(), error: aggregate.shellsError() }
   })
   const shells = createMemo(() => shellState().shells)
   const running = createMemo(() => shells().length)

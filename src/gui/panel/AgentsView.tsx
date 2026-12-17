@@ -3,20 +3,14 @@ import { createKeyed, usePlugin } from "@opencode/plugin/gui"
 import type { JSX } from "solid-js"
 import { createEffect, createMemo, For, Show } from "solid-js"
 import { createStore } from "solid-js/store"
+import { useAggregate } from "../aggregate"
 import { SubagentBadge } from "../components/SubagentBadge"
 import { Leader } from "../components/Leader"
 import { plural, t } from "../copy"
 import type { CountsProject, ProjectCounts } from "../counts"
-import {
-  emptyGlobalCounts,
-  emptyProjectCounts,
-  OUTSIDE_WORKTREE,
-  readGlobalCounts,
-  readProjectCounts,
-} from "../counts"
+import { emptyGlobalCounts, emptyProjectCounts, OUTSIDE_WORKTREE } from "../counts"
 import { ClockContext, createClockHub, useNow } from "../stats/clock"
 import { formatDuration } from "../stats/format"
-import { readShellStats } from "../stats/read"
 import type { ShellActivity } from "../stats/shells"
 import { shellsByProject } from "../stats/shells"
 import { durationLabels, StatsStrip } from "../stats/StatsStrip"
@@ -56,10 +50,11 @@ interface ProjectRow {
  * where it renders, so a session switch updates the count without a remount.
  */
 export function AgentsTabLabel(props: { session: MountedSession }): JSX.Element {
+  const aggregate = useAggregate()
   return (
     <Show when={props.session} keyed>
       {(session) => {
-        const counts = () => readProjectCounts(session.server.data, projectSource(session))
+        const counts = () => aggregate.project(projectSource(session))
         return (
           <span style="display:inline-flex;align-items:center;gap:0.35em">
             <span>{t("panel.agents")}</span>
@@ -87,8 +82,9 @@ export function AgentsView(props: { session: MountedSession }): JSX.Element {
   const visible = () => panel?.visible() ?? true
   // One clock for the whole view: every elapsed readout under it ticks from this single timer.
   const clock = createClockHub(visible)
+  const aggregate = useAggregate()
   const data = () => props.session.server.data
-  const global = createMemo(() => (visible() ? readGlobalCounts(data()) : emptyGlobalCounts()))
+  const global = createMemo(() => (visible() ? aggregate.global() : emptyGlobalCounts()))
   const total = createMemo(() => global().total)
   const activities = createMemo(() =>
     [...global().byProject.values()].flatMap((counts) => [...counts.byWorktree.values()].flat()),
@@ -97,15 +93,8 @@ export function AgentsView(props: { session: MountedSession }): JSX.Element {
 
   const projectOf = (projectID: string): CountsProject | undefined => data().project?.get?.(projectID)
 
-  // Shells come from the same synced stores as the counts; a job store that is missing or throws leaves them out.
-  const shells = createMemo((): readonly ShellActivity[] => {
-    if (!visible()) return []
-    try {
-      return readShellStats(data())
-    } catch {
-      return []
-    }
-  })
+  // Shells come from the same aggregate as the counts; a job store that failed left them empty.
+  const shells = createMemo((): readonly ShellActivity[] => (visible() ? aggregate.shells() : []))
   const shellsOf = createMemo(() => shellsByProject(shells()))
 
   const rows = createMemo(() => {

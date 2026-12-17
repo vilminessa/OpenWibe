@@ -1,0 +1,230 @@
+import type { Data } from "@opencode/client/solid"
+import { createKeyed } from "@opencode/plugin/gui"
+import type { Context } from "solid-js"
+import { createContext, createMemo, createSignal, onCleanup, untrack, useContext } from "solid-js"
+import type { GlobalCounts, ProjectCounts } from "./counts"
+import { emptyGlobalCounts, emptyProjectCounts, readGlobalCounts } from "./counts"
+import type { ProjectScope } from "./project"
+import { readShellStats, readTokenStats } from "./stats/read"
+import type { ShellActivity } from "./stats/shells"
+import type { TokenLike } from "./stats/tokens"
+import { EMPTY_TOKENS } from "./stats/tokens"
+import type { SubagentActivity } from "./subagents"
+import { collectWorktrees, isPathInside, normalizePath } from "./worktrees"
+
+/** The server-wide token usage and cost, every session's subtree summed once. */
+export interface TokenStats {
+  tokens: TokenLike
+  cost: number
+  sessions: number
+}
+
+/**
+ * The server's derived state, computed once for every view of one `Data` generation: the running subagents of every
+ * project, the token usage, the running shell commands, and the paths that map a directory to its project.
+ */
+export interface Aggregate {
+  /** Every running subagent on the server, grouped by project and worktree. */
+  global(): GlobalCounts
+  /**
+   * One project's counts, filtered from the global result: the project's own bucket when its id is known (or found
+   * by its worktree or directory), and every project's merged counts when it cannot be told apart, as the unscoped
+   * read did before.
+   */
+  project(scope: ProjectScope | undefined): ProjectCounts
+  /** The server-wide token usage, cost and the sessions they cover. */
+  tokens(): TokenStats
+  /** The running shell commands of the server, oldest first. */
+  shells(): ShellActivity[]
+  /** The job store failed while the shells were read; `shells()` is empty then. */
+  shellsError(): boolean
+}
+
+const EMPTY_TOKEN_STATS: TokenStats = { tokens: EMPTY_TOKENS, cost: 0, sessions: 0 }
+
+interface Snapshot {
+  global: GlobalCounts
+  tokens: TokenStats
+  shells: ShellActivity[]
+  shellsError: boolean
+  projectByPath: Map<string, string>
+}
+
+const EMPTY_SNAPSHOT: Snapshot = {
+  global: emptyGlobalCounts(),
+  tokens: EMPTY_TOKEN_STATS,
+  shells: [],
+  shellsError: false,
+  projectByPath: new Map(),
+}
+
+/** Every directory a project runs in, mapped to its id: from the synced project list and the root sessions. */
+function projectPaths(data: Data, sessions: ReturnType<Data["session"]["list"]>): Map<string, string> {
+  const paths = new Map<string, string>()
+  try {
+    for (const project of data.project?.list?.() ?? []) {
+      const directories = collectWorktrees({ ...project, worktree: project.canonical })
+      for (const directory of directories) paths.set(normalizePath(directory), project.id)
+    }
+  } catch {
+    // A project store that throws still leaves the sessions below as a fallback.
+  }
+  for (const session of sessions) {
+    if (session.parentID !== undefined || session.projectID === undefined) continue
+    const directory = session.location?.directory
+    if (directory === undefined || directory === "") continue
+    const key = normalizePath(directory)
+    if (!paths.has(key)) paths.set(key, session.projectID)
+  }
+  return paths
+}
+
+/** One generation's snapshot: each store is read once, and a failing read degrades to its empty value. */
+function readSnapshot(data: Data): Snapshot {
+  // The stat reads share one session list; the global read walks the store itself.
+  const sessions = data.session.list()
+  let global = emptyGlobalCounts()
+  try {
+    global = readGlobalCounts(data)
+  } catch {
+    global = emptyGlobalCounts()
+  }
+  let tokens = EMPTY_TOKEN_STATS
+  try {
+    tokens = readTokenStats(data, sessions)
+  } catch {
+    tokens = EMPTY_TOKEN_STATS
+  }
+  let shells: ShellActivity[] = []
+  let shellsError = false
+  try {
+    shells = readShellStats(data, sessions)
+  } catch {
+    shellsError = true
+  }
+  return { global, tokens, shells, shellsError, projectByPath: projectPaths(data, sessions) }
+}
+
+/** The most specific project directory containing one of the scope's directories, or undefined when none does. */
+function projectIDAt(scope: ProjectScope, projectByPath: ReadonlyMap<string, string>): string | undefined {
+  let match: string | undefined
+  let matchLength = -1
+  for (const directory of collectWorktrees(scope)) {
+    const normalizedDirectory = normalizePath(directory)
+    if (normalizedDirectory === "") continue
+    for (const [root, projectID] of projectByPath) {
+      const normalizedRoot = normalizePath(root)
+      if (normalizedRoot === "" || !isPathInside(normalizedRoot, normalizedDirectory)) continue
+      if (normalizedRoot.length > matchLength) {
+        match = projectID
+        matchLength = normalizedRoot.length
+      }
+    }
+  }
+  return match
+}
+
+/** Merges every project's counts into one, keeping each project's activities under their worktree. */
+function combined(global: GlobalCounts): ProjectCounts {
+  if (global.byProject.size === 0) return emptyProjectCounts()
+  const byWorktree = new Map<string, SubagentActivity[]>()
+  for (const counts of global.byProject.values()) {
+    for (const [directory, activities] of counts.byWorktree) {
+      const list = byWorktree.get(directory)
+      if (list === undefined) byWorktree.set(directory, [...activities])
+      else list.push(...activities)
+    }
+  }
+  return { total: global.total, byWorktree }
+}
+
+/**
+ * One project's counts, filtered from the already computed global result. A scope with an id reads that project's
+ * bucket; without one, its worktree or directory is matched to a project when `projectByPath` knows it. A scope that
+ * matches no project reads every project merged, which is what the unscoped read counted before.
+ */
+export function projectFromGlobal(
+  global: GlobalCounts,
+  scope: ProjectScope | undefined,
+  projectByPath: ReadonlyMap<string, string> = new Map(),
+): ProjectCounts {
+  const projectID = scope?.id ?? (scope === undefined ? undefined : projectIDAt(scope, projectByPath))
+  if (projectID === undefined) return combined(global)
+  return global.byProject.get(projectID) ?? emptyProjectCounts()
+}
+
+/**
+ * The server's derived state as one set of memos. Every accessor reads the same snapshot memo, so an event of the
+ * session, job or project store recomputes the aggregation once, however many views read it. `data` is read on every
+ * run, so a restarted server is followed; the snapshot of the old generation is released with its memo value.
+ */
+export function createAggregate(data: () => Data | undefined): Aggregate {
+  const snapshot = createMemo((): Snapshot => {
+    const source = data()
+    return source === undefined ? EMPTY_SNAPSHOT : readSnapshot(source)
+  })
+  return {
+    global: () => snapshot().global,
+    project: (scope) => projectFromGlobal(snapshot().global, scope, snapshot().projectByPath),
+    tokens: () => snapshot().tokens,
+    shells: () => snapshot().shells,
+    shellsError: () => snapshot().shellsError,
+  }
+}
+
+/** The aggregate a provider wrapped around a render, if any; `useAggregate` prefers it over the module's current. */
+// `createContext` types a context without a default as `Context<T | undefined>`; the runtime value is undefined
+// outside a provider, which `useAggregate` checks before falling back to the module's current aggregate.
+export const AggregateContext: Context<Aggregate> = createContext<Aggregate>() as Context<Aggregate>
+
+/** What every view reads before a server generation is published: no data, so zeros and no shells. */
+const EMPTY_AGGREGATE: Aggregate = {
+  global: () => emptyGlobalCounts(),
+  project: (scope) => projectFromGlobal(emptyGlobalCounts(), scope),
+  tokens: () => EMPTY_TOKEN_STATS,
+  shells: () => [],
+  shellsError: () => false,
+}
+
+// One aggregate per Data generation, kept weakly so an old generation is collectable once nothing reads it.
+const cache = new WeakMap<Data, Aggregate>()
+const [current, setCurrent] = createSignal<Aggregate>(EMPTY_AGGREGATE)
+
+/**
+ * The stable handle every view reads: its methods follow `current`, so a view that keeps it across a server restart
+ * reads the new generation instead of the disposed memos of the old one.
+ */
+const live: Aggregate = {
+  global: () => current().global(),
+  project: (scope) => current().project(scope),
+  tokens: () => current().tokens(),
+  shells: () => current().shells(),
+  shellsError: () => current().shellsError(),
+}
+
+/**
+ * Follows the given server data and publishes one aggregate per generation. Called once from the window setup, under
+ * the plugin's root owner: the widget and the panel render in different slots of the same window and cannot share a
+ * Solid provider, so they read the published aggregate instead. A restart replaces `Data`, the old generation's memos
+ * are disposed, and the new one is created.
+ */
+export function provideAggregate(data: () => Data | undefined): void {
+  createKeyed(data, (value) => {
+    const existing = cache.get(value)
+    const aggregate = existing ?? createAggregate(() => value)
+    if (existing === undefined) cache.set(value, aggregate)
+    setCurrent(aggregate)
+    onCleanup(() => {
+      if (untrack(current) === aggregate) setCurrent(EMPTY_AGGREGATE)
+      // A disposed aggregate must not be reused: if the same Data becomes current again, it gets a fresh one.
+      if (cache.get(value) === aggregate) cache.delete(value)
+    })
+  })
+}
+
+/** The aggregate of the current server generation, as provided by `provideAggregate` or a `AggregateContext`. */
+export function useAggregate(): Aggregate {
+  const provided: Aggregate | undefined = useContext(AggregateContext)
+  if (provided !== undefined) return provided
+  return live
+}

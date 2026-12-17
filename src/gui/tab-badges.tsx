@@ -2,7 +2,7 @@ import type { Context, ServerRef, SetupContext, ShellTab } from "@opencode/plugi
 import { Slot, Style, usePlugin } from "@opencode/plugin/gui"
 import type { JSX } from "solid-js"
 import { createEffect, onCleanup, onMount } from "solid-js"
-import { readProjectCounts } from "./counts"
+import { useAggregate, type Aggregate } from "./aggregate"
 import type { definition } from "./definition"
 import { projectSource } from "./project"
 import { tabBadgeCount } from "./tab-badge"
@@ -63,7 +63,7 @@ const BADGE = "[data-ow-badge]"
  * is not this tab's count. Any failure (an older server without the jobs API) leaves the tab without a badge rather
  * than breaking the window.
  */
-function collectEntries(ctx: Context, tabs: readonly ShellTab[]): TabBadgeEntry[] {
+function collectEntries(ctx: Context, tabs: readonly ShellTab[], aggregate: Aggregate): TabBadgeEntry[] {
   const entries: TabBadgeEntry[] = []
   const totals = new Map<string, number>()
   for (const tab of tabs) {
@@ -89,7 +89,7 @@ function collectEntries(ctx: Context, tabs: readonly ShellTab[]): TabBadgeEntry[
       const cacheKey = `${server.id}\u0000${scope?.id ?? ""}`
       const cached = totals.get(cacheKey)
       if (cached === undefined) {
-        total = readProjectCounts(server.data, scope).total
+        total = aggregate.project(scope).total
         totals.set(cacheKey, total)
       } else {
         total = cached
@@ -130,6 +130,7 @@ function setBadge(slot: HTMLElement, total: number | undefined): void {
  */
 function TabBadges(): JSX.Element {
   const ctx = usePlugin()
+  const aggregate = useAggregate()
   let entries: readonly TabBadgeEntry[] = []
   let knownKeys: ReadonlySet<string> = new Set()
   let frame: number | undefined
@@ -237,7 +238,7 @@ function TabBadges(): JSX.Element {
   // The effect follows the tabs list, the session store and the job store; each change re-reads the counts.
   createEffect(() => {
     const tabs = ctx.tabs.list()
-    entries = collectEntries(ctx, tabs)
+    entries = collectEntries(ctx, tabs, aggregate)
     knownKeys = new Set(tabs.map((tab) => tab.key))
     schedule()
   })

@@ -2,9 +2,10 @@ import type { MountedSession, SetupContext } from "@opencode/plugin/gui"
 import { Slot, Style, TitlebarItem } from "@opencode/plugin/gui"
 import type { JSX } from "solid-js"
 import { Show } from "solid-js"
+import { useAggregate } from "./aggregate"
 import { SubagentBadge } from "./components/SubagentBadge"
 import { plural, t } from "./copy"
-import { emptyProjectCounts, projectCounts, readProjectCounts } from "./counts"
+import { emptyProjectCounts } from "./counts"
 import type { definition } from "./definition"
 import { projectSource } from "./project"
 import { toggleWidget, widgetStore } from "./register-widget"
@@ -36,8 +37,9 @@ function SessionSubagentBadge(props: {
   compact?: boolean
   active?: boolean
 }): JSX.Element {
-  const all = projectCounts(() => props.session.server.data, () => projectSource(props.session))
-  const counts = () => (props.active === false ? emptyProjectCounts() : all())
+  const aggregate = useAggregate()
+  const counts = () =>
+    props.active === false ? emptyProjectCounts() : aggregate.project(projectSource(props.session))
   return (
     <Show when={counts().total > 0}>
       <span class="ow-subagent-summary" title={plural("subagents.running", counts().total)}>
@@ -70,7 +72,7 @@ export function registerCounter(ctx: SetupContext<typeof definition>): void {
   ctx.add(TitlebarItem, (): TitlebarItem | undefined => {
     const session = ctx.sessions.current()
     if (session === undefined) return undefined
-    const total = readProjectCounts(session.server.data, projectSource(session)).total
+    const total = useAggregate().project(projectSource(session)).total
     return {
       id: "subagents",
       label: String(total),

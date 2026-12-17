@@ -21,8 +21,10 @@ export interface StatsData {
  * loop has no root, so its sessions are left out. `sessions` is how many sessions the totals cover. A server that
  * reports no usage yields zeros.
  */
-export function readTokenStats(data: StatsData): { tokens: TokenLike; cost: number; sessions: number } {
-  const sessions = data.session.list()
+export function readTokenStats(
+  data: StatsData,
+  sessions: readonly StatsSession[] = data.session.list(),
+): { tokens: TokenLike; cost: number; sessions: number } {
   const totals = sessionTotals(sessions)
   let tokens = EMPTY_TOKENS
   let cost = 0
@@ -42,10 +44,12 @@ export function readTokenStats(data: StatsData): { tokens: TokenLike; cost: numb
  * dedupes across roots. A command carries the project of the root session that listed it. A server without the jobs
  * API has none.
  */
-export function readShellStats(data: StatsData): ShellActivity[] {
+export function readShellStats(
+  data: StatsData,
+  sessions: readonly StatsSession[] = data.session.list(),
+): ShellActivity[] {
   const jobs = data.job
   if (jobs === undefined || typeof jobs.list !== "function") return []
-  const sessions = data.session.list()
   const projectBySession = new Map<string, string | undefined>()
   for (const session of sessions) projectBySession.set(session.id, session.projectID)
   const jobsByRoot = new Map<string, readonly ShellJobLike[]>()
