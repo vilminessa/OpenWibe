@@ -9,7 +9,8 @@ export const DOCK_INSET = 12
 export const STYLE = `
 .ow-widget {
   position: fixed;
-  z-index: 120;
+  /* Below the host's popovers and dialogs (z-index 50) so their dropdowns open above the card. */
+  z-index: 40;
   display: flex;
   flex-direction: column;
   width: 380px;
@@ -241,7 +242,8 @@ export const STYLE = `
 
 .ow-widget-launcher {
   position: fixed;
-  z-index: 120;
+  /* Same layer as the card: below the host's popovers. */
+  z-index: 40;
   left: ${DOCK_INSET}px;
   bottom: ${DOCK_INSET}px;
   display: flex;
