@@ -268,12 +268,12 @@ export function GitView(props: { session: MountedSession }): JSX.Element {
           <Show when={branch()}>
             {(name) => (
               <span
-                style={`${muted};font-size:0.85em;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap`}
+                style={`${muted};font-size:0.85em;min-width:0;display:inline-flex;align-items:center;gap:0.3em;overflow:hidden`}
               >
-                <span aria-hidden="true">
+                <span aria-hidden="true" style="display:inline-flex;flex:none">
                   <ctx.ui.Icon name="branch" size="small" />
-                </span>{" "}
-                {name()}
+                </span>
+                <span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{name()}</span>
               </span>
             )}
           </Show>

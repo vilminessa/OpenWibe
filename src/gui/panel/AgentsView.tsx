@@ -365,11 +365,11 @@ function ProjectSection(props: {
         </Show>
         <Show when={branch(groups().single?.directory)}>
           {(name) => (
-            <span style={`${muted};font-size:0.85em;font-weight:400;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap`}>
-              <span aria-hidden="true">
+            <span style={`${muted};font-size:0.85em;font-weight:400;min-width:0;display:inline-flex;align-items:center;gap:0.3em;overflow:hidden`}>
+              <span aria-hidden="true" style="display:inline-flex;flex:none">
                 <ctx.ui.Icon name="branch" size="small" />
-              </span>{" "}
-              {name()}
+              </span>
+              <span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{name()}</span>
             </span>
           )}
         </Show>
@@ -522,11 +522,11 @@ function AgentGroup(props: {
         <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{title()}</span>
         <Show when={branch()}>
           {(name) => (
-            <span style={`${muted};font-size:0.85em;font-weight:400;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap`}>
-              <span aria-hidden="true">
+            <span style={`${muted};font-size:0.85em;font-weight:400;min-width:0;display:inline-flex;align-items:center;gap:0.3em;overflow:hidden`}>
+              <span aria-hidden="true" style="display:inline-flex;flex:none">
                 <ctx.ui.Icon name="branch" size="small" />
-              </span>{" "}
-              {name()}
+              </span>
+              <span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{name()}</span>
             </span>
           )}
         </Show>
