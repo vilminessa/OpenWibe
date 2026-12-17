@@ -5,6 +5,7 @@ import { configureLeaders } from "./components/leader-setting"
 import { configureCopy, setCopyLocale, t } from "./copy"
 import type { definition } from "./definition"
 import type { SettingsState } from "./settings/store"
+import { configureSpeeds } from "./stats/speed"
 import { SETTINGS_STYLE } from "./settings/style"
 import type { WidgetState } from "./widget/store"
 import { STYLE } from "./widget/style"
@@ -38,6 +39,9 @@ export function registerWidget(ctx: SetupContext<typeof definition>): void {
   setCopyLocale(ctx.stores.settings.value.locale)
   createEffect(on(() => ctx.stores.settings.value.locale, (locale) => setCopyLocale(locale)))
   configureLeaders(() => ctx.stores.settings.value.leaders)
+  // One speed sampler for the whole window, owned by the plugin rather than by the view that shows it, so switching
+  // tabs or remounting the agents view keeps the live readings.
+  configureSpeeds(() => ctx.servers.get("sidecar")?.data)
   ctx.add(Style, STYLE)
   ctx.add(Style, SETTINGS_STYLE)
   ctx.add(Slot, {

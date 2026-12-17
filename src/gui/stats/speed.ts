@@ -74,34 +74,41 @@ export function speedOf(
 /** How often the active sessions are sampled from the token store, in milliseconds. */
 const SAMPLE_MS = 1000
 
+/** The sample series of every session, shared by every view of this window. */
+let series = new Map<string, SpeedSample[]>()
+/** Bumps on every sample, so a view that reads a speed re-renders when the series changes. */
+const [version, setVersion] = createSignal(0)
+
+/** Appends one reading, forgets the series too old to make one, and wakes the views. */
+function record(sessionID: string, output: number | undefined, at: number): void {
+  if (output === undefined) return
+  series.set(sessionID, pushSample(series.get(sessionID) ?? [], { at, output }))
+  for (const [id, samples] of series) {
+    const newest = samples[samples.length - 1]
+    if (newest === undefined || at - newest.at > SPEED_RETENTION_MS) series.delete(id)
+  }
+  setVersion((value) => value + 1)
+}
+
 /**
  * Follows the server's usage events and keeps a short sample series per session, so a view can read any session's
  * generation speed without polling. Each `session.usage.updated` carries the session's tokens; an older server that
  * omits them falls back to the synced session. Usage events are too sparse for a live reading (one long step may not
- * emit any for minutes), so the active sessions are also sampled once a second from the synced token store. A new
- * `Data` generation starts over, and the subscription and the sampler are released with the owner.
+ * emit any for minutes), so the active sessions are also sampled once a second from the synced token store.
+ *
+ * Called once from the window setup, under the plugin's root owner: the series outlive every view that reads them, so
+ * switching tabs or remounting the agents view loses nothing. A new `Data` generation starts over, and the
+ * subscription and the sampler are released with the owner.
  */
-export function createSpeeds(data: () => Data | undefined): Speeds {
-  const series = new Map<string, SpeedSample[]>()
-  const [version, setVersion] = createSignal(0)
-
-  const record = (sessionID: string, output: number | undefined, at: number): void => {
-    if (output === undefined) return
-    series.set(sessionID, pushSample(series.get(sessionID) ?? [], { at, output }))
-    for (const [id, samples] of series) {
-      const newest = samples[samples.length - 1]
-      if (newest === undefined || at - newest.at > SPEED_RETENTION_MS) series.delete(id)
-    }
-    setVersion((value) => value + 1)
-  }
-
+export function configureSpeeds(data: () => Data | undefined): void {
   let subscribed: Data | undefined
   createEffect(() => {
     const source = data()
     if (source === undefined) return
     if (subscribed !== source) {
       subscribed = source
-      series.clear()
+      series = new Map()
+      setVersion((value) => value + 1)
     }
     const on = source.on
     if (typeof on !== "function") return
@@ -124,13 +131,30 @@ export function createSpeeds(data: () => Data | undefined): Speeds {
     }
   }, SAMPLE_MS)
   onCleanup(() => clearInterval(sampler))
+}
 
-  return {
-    speed: (sessionID) => {
-      // Reading the version subscribes the caller to every new sample; the map itself stays plain.
-      version()
-      const samples = series.get(sessionID)
-      return samples === undefined ? undefined : speedOf(samples, Date.now())
-    },
-  }
+/** The shared speeds: every view gets the same handle, so a remount reads the series already gathered. */
+const speeds: Speeds = {
+  speed: (sessionID) => {
+    // Reading the version subscribes the caller to every new sample; the map itself stays plain.
+    version()
+    const samples = series.get(sessionID)
+    return samples === undefined ? undefined : speedOf(samples, Date.now())
+  },
+}
+
+/** The live speeds of this window, gathered once by `configureSpeeds`. */
+export function useSpeeds(): Speeds {
+  return speeds
+}
+
+/** The reading only while tokens are actually generated: a stopped session has nothing to show. */
+export function movingSpeed(reading: SpeedReading | undefined): SpeedReading | undefined {
+  return reading !== undefined && reading.tokensPerSecond > 0 ? reading : undefined
+}
+
+/** Forgets every series, so one test cannot read the samples of another. */
+export function resetSpeedsForTests(): void {
+  series = new Map()
+  setVersion((value) => value + 1)
 }

@@ -2,12 +2,13 @@
 import { describe, expect, test } from "bun:test"
 import type { Data } from "@opencode/client/solid"
 import { mockSolidClient } from "../test-solid"
-import type { SpeedSample } from "./speed"
+import type { SpeedReading, SpeedSample } from "./speed"
 
 const solid = await mockSolidClient()
-const { createSpeeds, pushSample, speedOf } = await import("./speed")
+const { configureSpeeds, movingSpeed, pushSample, resetSpeedsForTests, speedOf, useSpeeds } = await import("./speed")
 
 const sample = (at: number, output: number): SpeedSample => ({ at, output })
+const reading = (tokensPerSecond: number): SpeedReading => ({ tokensPerSecond, sampledAt: 1_000 })
 
 const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
 
@@ -101,14 +102,28 @@ describe("speedOf", () => {
   })
 })
 
-describe("createSpeeds", () => {
+describe("movingSpeed", () => {
+  test("shows a reading only while tokens are generated", () => {
+    expect(movingSpeed(undefined)).toBeUndefined()
+    expect(movingSpeed(reading(0))).toBeUndefined()
+    expect(movingSpeed(reading(12))).toEqual(reading(12))
+  })
+
+  test("hides the zero reading of a session whose output did not grow", () => {
+    const stopped = speedOf([sample(0, 100), sample(1_000, 100)], 1_000)
+    expect(stopped?.tokensPerSecond).toBe(0)
+    expect(movingSpeed(stopped)).toBeUndefined()
+  })
+})
+
+describe("configureSpeeds", () => {
   test("keeps one series per session and releases its subscription with the owner", async () => {
+    resetSpeedsForTests()
     const fake = fakeData()
-    let speeds: ReturnType<typeof createSpeeds> | undefined
     let dispose = (): void => {}
     solid.createRoot((stop) => {
       dispose = stop
-      speeds = createSpeeds(() => fake.data)
+      configureSpeeds(() => fake.data)
     })
     fake.emit("a", 100)
     await wait(25)
@@ -117,26 +132,62 @@ describe("createSpeeds", () => {
     fake.emit("b", 10)
     await wait(25)
     fake.emit("b", 20)
-    expect(speeds?.speed("a")?.tokensPerSecond).toBeGreaterThan(0)
-    expect(speeds?.speed("b")?.tokensPerSecond).toBeGreaterThan(0)
-    expect(speeds?.speed("c")).toBeUndefined()
+    const speeds = useSpeeds()
+    expect(speeds.speed("a")?.tokensPerSecond).toBeGreaterThan(0)
+    expect(speeds.speed("b")?.tokensPerSecond).toBeGreaterThan(0)
+    expect(speeds.speed("c")).toBeUndefined()
     expect(fake.listeners()).toBe(1)
     dispose()
     expect(fake.listeners()).toBe(0)
+    resetSpeedsForTests()
   })
 
   test("falls back to the synced session when the event carries no tokens", async () => {
+    resetSpeedsForTests()
     const fake = fakeData()
-    let speeds: ReturnType<typeof createSpeeds> | undefined
     let dispose = (): void => {}
     solid.createRoot((stop) => {
       dispose = stop
-      speeds = createSpeeds(() => fake.data)
+      configureSpeeds(() => fake.data)
     })
     fake.emit("a", 40, false)
     await wait(25)
     fake.emit("a", 80, false)
-    expect(speeds?.speed("a")?.tokensPerSecond).toBeGreaterThan(0)
+    expect(useSpeeds().speed("a")?.tokensPerSecond).toBeGreaterThan(0)
     dispose()
+    resetSpeedsForTests()
+  })
+
+  test("a series survives the remount of the view that reads it", async () => {
+    resetSpeedsForTests()
+    const fake = fakeData()
+    // The plugin owner configures the sampler once and keeps it across every mount of the agents view.
+    let disposeOwner = (): void => {}
+    solid.createRoot((stop) => {
+      disposeOwner = stop
+      configureSpeeds(() => fake.data)
+    })
+    const mountReader = (): { speed: () => number | undefined; dispose: () => void } => {
+      let read: () => number | undefined = () => undefined
+      let dispose = (): void => {}
+      solid.createRoot((stop) => {
+        dispose = stop
+        const speeds = useSpeeds()
+        read = () => speeds.speed("a")?.tokensPerSecond
+      })
+      return { speed: () => read(), dispose }
+    }
+    fake.emit("a", 100)
+    await wait(25)
+    fake.emit("a", 200)
+    const first = mountReader()
+    expect(first.speed()).toBeGreaterThan(0)
+    // The tab is switched away: the view unmounts, but the sampler and its series stay with the plugin.
+    first.dispose()
+    const second = mountReader()
+    expect(second.speed()).toBeGreaterThan(0)
+    second.dispose()
+    disposeOwner()
+    resetSpeedsForTests()
   })
 })

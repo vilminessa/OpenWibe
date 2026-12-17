@@ -50,25 +50,20 @@ export function StatsStrip(props: { session: MountedSession; agents: number; spe
   const shells = createMemo(() => shellState().shells)
   const running = createMemo(() => shells().length)
   const hasJobs = () => typeof data().job?.list === "function"
-  // The generation speed of the sessions the server is running, summed; undefined while none has a reading.
+  // The generation speed of the sessions the server is running, summed; undefined while nothing moves, so a
+  // stopped server shows no speed chip at all instead of a dash.
   const speedTotal = createMemo((): number | undefined => {
     if (!visible()) return undefined
     const source = data()
     const active = typeof source.session.active === "function" ? source.session.active() : []
     let total = 0
-    let seen = false
     for (const sessionID of active) {
       const reading = props.speeds.speed(sessionID)
       if (reading === undefined) continue
       total += reading.tokensPerSecond
-      seen = true
     }
-    return seen ? total : undefined
+    return total > 0 ? total : undefined
   })
-  const speedText = (): string => {
-    const value = speedTotal()
-    return value === undefined ? "-" : formatTokens(value, locale())
-  }
   // Under the agents view the strip shares its clock; elsewhere it keeps one of its own, ticking while shells run.
   const now = useNow(running, visible)
 
@@ -113,12 +108,14 @@ export function StatsStrip(props: { session: MountedSession; agents: number; spe
         <span class="ow-stat-value">{formatUSD(tokenStats().cost, locale())}</span>
         <span class="ow-stat-label">{t("stats.cost")}</span>
       </span>
-      <span class="ow-stat" title={t("stats.speedHint")}>
-        <span class="ow-stat-value">⚡ {speedText()}</span>
-        <Show when={speedTotal() !== undefined}>
-          <span class="ow-stat-label">{t("stats.speed")}</span>
-        </Show>
-      </span>
+      <Show when={speedTotal()}>
+        {(total) => (
+          <span class="ow-stat" title={t("stats.speedHint")}>
+            <span class="ow-stat-value">⚡ {formatTokens(total(), locale())}</span>
+            <span class="ow-stat-label">{t("stats.speed")}</span>
+          </span>
+        )}
+      </Show>
       <Show when={longest()}>
         {(started) => (
           <span class="ow-stat">

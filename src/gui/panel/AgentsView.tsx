@@ -13,7 +13,7 @@ import { ClockContext, createClockHub, useNow } from "../stats/clock"
 import { formatDuration, formatTokens, formatUSD } from "../stats/format"
 import type { ShellActivity } from "../stats/shells"
 import { shellsByProject } from "../stats/shells"
-import { createSpeeds, type Speeds } from "../stats/speed"
+import { movingSpeed, type Speeds, useSpeeds } from "../stats/speed"
 import { durationLabels, StatsStrip } from "../stats/StatsStrip"
 import { totalTokens, type TokenLike } from "../stats/tokens"
 import type { SubagentActivity } from "../subagents"
@@ -97,8 +97,8 @@ export function AgentsView(props: { session: MountedSession }): JSX.Element {
   const clock = createClockHub(visible)
   const aggregate = useAggregate()
   const data = () => props.session.server.data
-  // One subscription for the whole view: the strip and every agent row read their speeds from it.
-  const speeds = createSpeeds(data)
+  // The window's shared speeds: a remount of this view reads the series already gathered, losing no reading.
+  const speeds = useSpeeds()
   const global = createMemo(() => (visible() ? aggregate.global() : emptyGlobalCounts()))
   const total = createMemo(() => global().total)
   const activities = createMemo(() =>
@@ -587,7 +587,7 @@ function ActivityList(props: {
                       <span class="ow-elapsed">· {formatDuration(now() - started(), durationLabels())}</span>
                     )}
                   </Show>
-                  <Show when={props.speeds.speed(activity().sessionID)}>
+                  <Show when={movingSpeed(props.speeds.speed(activity().sessionID))}>
                     {(reading) => (
                       <span class="ow-metric" title={t("stats.speedHint")}>
                         ⚡ {formatTokens(reading().tokensPerSecond, locale())}
