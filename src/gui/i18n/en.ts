@@ -41,6 +41,7 @@ export const en = {
   "stats.longest": "longest",
   "stats.speed": "tok/s",
   "stats.speedHint": "Generated output tokens per second",
+  "agents.start": "Get started",
   "shells.label": "shells",
   "shells.row": "Shell",
   "shells.loading": "Loading shells…",

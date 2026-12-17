@@ -241,12 +241,14 @@ export function AgentsView(props: { session: MountedSession }): JSX.Element {
   const content = (
     <div style="display:flex;flex-direction:column;gap:0.75em;padding:0.75em;font-size:0.9em">
       <header style="display:flex;align-items:baseline;gap:0.45em;flex-wrap:wrap">
-        <span aria-hidden="true" style="font-size:1.1em">
-          ●
-        </span>
-        <span title={plural("subagents.running", total())} style="font-size:1.7em;font-weight:700;line-height:1">
-          {total()}
-        </span>
+        <Show when={total() > 0}>
+          <span aria-hidden="true" style="font-size:1.1em">
+            ●
+          </span>
+          <span title={plural("subagents.running", total())} style="font-size:1.7em;font-weight:700;line-height:1">
+            {total()}
+          </span>
+        </Show>
         <span style={muted}>{t("panel.agents")}</span>
         <Show when={loading()}>
           <span style={muted}>{t("panel.loading")}</span>
@@ -255,8 +257,8 @@ export function AgentsView(props: { session: MountedSession }): JSX.Element {
 
       <StatsStrip session={props.session} agents={total()} speeds={speeds} />
 
-      <Show when={!loading() && total() === 0}>
-        <p style={`margin:0;${muted}`}>{t("noAgents")}</p>
+      <Show when={!loading() && total() === 0 && aggregate.shells().length === 0}>
+        <p style={`margin:0;${muted}`}>{t("agents.start")}</p>
       </Show>
 
       <ul style="list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:0.6em">

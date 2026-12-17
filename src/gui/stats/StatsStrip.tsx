@@ -77,6 +77,15 @@ export function StatsStrip(props: { session: MountedSession; agents: number; spe
     return started
   })
 
+  // Nothing to show yet: no agents, shells, tokens, cost, speed or running time.
+  const allEmpty = (): boolean =>
+    props.agents === 0 &&
+    running() === 0 &&
+    totalTokens(tokenStats().tokens) === 0 &&
+    tokenStats().cost === 0 &&
+    speedTotal() === undefined &&
+    longest() === undefined
+
   const tokenTitle = (): string => {
     const tokens = tokenStats().tokens
     return [
@@ -90,24 +99,30 @@ export function StatsStrip(props: { session: MountedSession; agents: number; spe
 
   return (
     <div class="ow-stats">
-      <span class="ow-stat" title={plural("subagents.running", props.agents)}>
-        <span class="ow-stat-value">● {props.agents}</span>
-        <span class="ow-stat-label">{t("panel.agents")}</span>
-      </span>
-      <Show when={hasJobs()}>
+      <Show when={props.agents > 0}>
+        <span class="ow-stat" title={plural("subagents.running", props.agents)}>
+          <span class="ow-stat-value">● {props.agents}</span>
+          <span class="ow-stat-label">{t("panel.agents")}</span>
+        </span>
+      </Show>
+      <Show when={hasJobs() && running() > 0}>
         <span class="ow-stat">
           <span class="ow-stat-value">▣ {running()}</span>
           <span class="ow-stat-label">{t("shells.label")}</span>
         </span>
       </Show>
-      <span class="ow-stat" title={tokenTitle()}>
-        <span class="ow-stat-value">⇅ {formatTokens(totalTokens(tokenStats().tokens), locale())}</span>
-        <span class="ow-stat-label">{t("stats.tokens")}</span>
-      </span>
-      <span class="ow-stat">
-        <span class="ow-stat-value">{formatUSD(tokenStats().cost, locale())}</span>
-        <span class="ow-stat-label">{t("stats.cost")}</span>
-      </span>
+      <Show when={totalTokens(tokenStats().tokens) > 0}>
+        <span class="ow-stat" title={tokenTitle()}>
+          <span class="ow-stat-value">⇅ {formatTokens(totalTokens(tokenStats().tokens), locale())}</span>
+          <span class="ow-stat-label">{t("stats.tokens")}</span>
+        </span>
+      </Show>
+      <Show when={tokenStats().cost > 0}>
+        <span class="ow-stat">
+          <span class="ow-stat-value">{formatUSD(tokenStats().cost, locale())}</span>
+          <span class="ow-stat-label">{t("stats.cost")}</span>
+        </span>
+      </Show>
       <Show when={speedTotal()}>
         {(total) => (
           <span class="ow-stat" title={t("stats.speedHint")}>
@@ -126,6 +141,9 @@ export function StatsStrip(props: { session: MountedSession; agents: number; spe
             <span class="ow-stat-label">{t("stats.longest")}</span>
           </span>
         )}
+      </Show>
+      <Show when={allEmpty()}>
+        <span class="ow-stats-muted">{t("agents.start")}</span>
       </Show>
       <Show when={hasJobs() && props.session.pending && !shellState().error}>
         <span class="ow-stats-muted">{t("shells.loading")}</span>
