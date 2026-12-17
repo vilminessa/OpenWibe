@@ -10,7 +10,7 @@ import { gitAutoRefreshEnabled, gitRefreshInterval } from "../settings/store"
 import { isPathInside, matchWorktree, normalizePath } from "../worktrees"
 import { debounced } from "./debounce"
 import { stepTouchesWorktree } from "./file-events"
-import { GitTree, subscribeFileEvents, TreeServiceRow } from "./GitTree"
+import { GitTree, STATUS_COLOR, subscribeFileEvents, TreeServiceRow } from "./GitTree"
 import { createPoll } from "./poll"
 import {
   diffLines,
@@ -27,12 +27,10 @@ import { createSyncRetries } from "./sync-retry"
 import { useOptionalPanel } from "./use-panel"
 import { useWorktrees } from "./use-worktrees"
 
-const muted = "opacity:0.65"
+const muted = "color:var(--v2-text-text-muted, currentColor)"
 
 function statusColor(status: FileChange["status"]): string {
-  if (status === "added") return "#2e9e5b"
-  if (status === "deleted") return "#d05050"
-  return "#c98a00"
+  return STATUS_COLOR[status]
 }
 
 /**
@@ -272,7 +270,10 @@ export function GitView(props: { session: MountedSession }): JSX.Element {
               <span
                 style={`${muted};font-size:0.85em;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap`}
               >
-                ⎇ {name()}
+                <span aria-hidden="true">
+                  <ctx.ui.Icon name="branch" size="small" />
+                </span>{" "}
+                {name()}
               </span>
             )}
           </Show>
@@ -309,8 +310,13 @@ export function GitView(props: { session: MountedSession }): JSX.Element {
 
         <Show when={source.error()}>
           {(error) => (
-            <p style="margin:0;color:#c98a00;font-size:0.85em">
-              {t("panel.worktreesError")}: {errorMessage(error())}
+            <p style="margin:0;color:var(--v2-state-fg-danger, #d05050);font-size:0.85em;display:flex;align-items:center;gap:0.3em;min-width:0">
+              <span aria-hidden="true" style="display:inline-flex;flex:none">
+                <ctx.ui.Icon name="circle-exclamation" size="small" />
+              </span>
+              <span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">
+                {t("panel.worktreesError")}: {errorMessage(error())}
+              </span>
             </p>
           )}
         </Show>
@@ -395,7 +401,12 @@ export function GitView(props: { session: MountedSession }): JSX.Element {
                 />
               </div>
               <Show when={diff.error !== undefined}>
-                <p class="ow-diff-error">{errorMessage(diff.error)}</p>
+                <p class="ow-diff-error">
+                  <span aria-hidden="true" style="display:inline-flex;flex:none">
+                    <ctx.ui.Icon name="circle-exclamation" size="small" />
+                  </span>
+                  <span class="ow-diff-error-text">{errorMessage(diff.error)}</span>
+                </p>
               </Show>
               <Show when={shownDiff()}>
                 {(entry) => (

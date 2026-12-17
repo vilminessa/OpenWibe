@@ -10,7 +10,8 @@ export const TREE_STYLE = `
   padding: 0;
   list-style: none;
   min-width: 0;
-  font-size: 0.9em;
+  /* The view around it is already scaled down: the tree keeps its size instead of compounding the ems. */
+  font-size: 1em;
 }
 
 .ow-tree-item {
@@ -52,7 +53,7 @@ export const TREE_STYLE = `
 }
 
 .ow-tree-row[data-muted="true"] .ow-tree-name {
-  opacity: 0.6;
+  color: var(--v2-text-text-muted, currentColor);
 }
 
 .ow-tree-gutter {
@@ -158,14 +159,14 @@ export const TREE_STYLE = `
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: 0.85em;
-  opacity: 0.55;
+  color: var(--v2-text-text-muted, currentColor);
 }
 
 .ow-tree-detail-error {
-  color: #d05050;
-  opacity: 0.9;
+  color: var(--v2-state-fg-danger, #d05050);
 }
 
+/* Rendered only when the row has a status or totals (see TreeRow), so this width never sits empty. */
 .ow-tree-change {
   display: inline-flex;
   justify-content: flex-end;
@@ -173,7 +174,7 @@ export const TREE_STYLE = `
   flex: none;
   align-self: center;
   min-width: 6.1em;
-  font-size: 0.8em;
+  font-size: 0.9em;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -205,18 +206,18 @@ export const TREE_STYLE = `
 }
 
 .ow-tree-change-add {
-  color: #2e9e5b;
+  color: var(--v2-state-fg-success, #2e9e5b);
 }
 
 .ow-tree-change-del {
-  color: #d05050;
+  color: var(--v2-state-fg-danger, #d05050);
 }
 
 .ow-tree-change-total {
   display: inline-flex;
   justify-content: flex-end;
   gap: 0.3em;
-  opacity: 0.6;
+  color: var(--v2-text-text-muted, currentColor);
 }
 
 /* An animated change counter: the placeholder holds the width, the layers share its cell. */
@@ -309,7 +310,7 @@ export const TREE_STYLE = `
 .ow-tree-row-service {
   cursor: default;
   font-size: 0.85em;
-  opacity: 0.65;
+  color: var(--v2-text-text-muted, currentColor);
 }
 
 .ow-tree-row-service:hover {
@@ -317,8 +318,7 @@ export const TREE_STYLE = `
 }
 
 .ow-tree-row-service.ow-tree-error {
-  color: #d05050;
-  opacity: 0.9;
+  color: var(--v2-state-fg-danger, #d05050);
 }
 
 .ow-tree-service-text {
@@ -369,18 +369,18 @@ export const TREE_STYLE = `
 }
 
 .ow-diff-chip[data-status="added"] {
-  color: #2e9e5b;
-  border-color: rgba(46, 158, 91, 0.5);
+  color: var(--v2-state-fg-success, #2e9e5b);
+  border-color: color-mix(in srgb, var(--v2-state-fg-success, #2e9e5b) 50%, transparent);
 }
 
 .ow-diff-chip[data-status="modified"] {
-  color: #c98a00;
-  border-color: rgba(201, 138, 0, 0.5);
+  color: var(--v2-state-fg-warning, #c98a00);
+  border-color: color-mix(in srgb, var(--v2-state-fg-warning, #c98a00) 50%, transparent);
 }
 
 .ow-diff-chip[data-status="deleted"] {
-  color: #d05050;
-  border-color: rgba(208, 80, 80, 0.5);
+  color: var(--v2-state-fg-danger, #d05050);
+  border-color: color-mix(in srgb, var(--v2-state-fg-danger, #d05050) 50%, transparent);
 }
 
 .ow-diff {
@@ -404,37 +404,47 @@ export const TREE_STYLE = `
 }
 
 .ow-diff-add {
-  color: #2e9e5b;
-  background: rgba(46, 158, 91, 0.12);
+  color: var(--v2-state-fg-success, #2e9e5b);
+  background: color-mix(in srgb, var(--v2-state-fg-success, #2e9e5b) 12%, transparent);
 }
 
 .ow-diff-delete {
-  color: #d05050;
-  background: rgba(208, 80, 80, 0.12);
+  color: var(--v2-state-fg-danger, #d05050);
+  background: color-mix(in srgb, var(--v2-state-fg-danger, #d05050) 12%, transparent);
 }
 
 .ow-diff-hunk {
-  color: #c98a00;
-  opacity: 0.9;
+  color: var(--v2-state-fg-warning, #c98a00);
 }
 
 .ow-diff-meta {
-  opacity: 0.5;
+  color: var(--v2-text-text-faint, currentColor);
 }
 
 .ow-diff-context {
-  opacity: 0.85;
+  color: var(--v2-text-text-muted, currentColor);
 }
 
 .ow-diff-note {
   margin: 0.25em 0 0;
   font-size: 0.85em;
-  opacity: 0.65;
+  color: var(--v2-text-text-muted, currentColor);
 }
 
 .ow-diff-error {
+  display: flex;
+  align-items: center;
+  gap: 0.3em;
+  min-width: 0;
   margin: 0.25em 0 0;
-  color: #c98a00;
+  color: var(--v2-state-fg-danger, #d05050);
   font-size: 0.85em;
+}
+
+.ow-diff-error-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 `

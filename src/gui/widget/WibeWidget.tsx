@@ -485,6 +485,7 @@ export function WibeWidget(props: {
                 type="button"
                 class="ow-widget-tab"
                 data-active={tab() === "agents" ? "true" : "false"}
+                aria-pressed={tab() === "agents"}
                 onClick={() => showTab("agents")}
               >
                 <span class="ow-widget-tab-label">{t("panel.agents")}</span>
@@ -494,6 +495,7 @@ export function WibeWidget(props: {
                 type="button"
                 class="ow-widget-tab"
                 data-active={tab() === "git" ? "true" : "false"}
+                aria-pressed={tab() === "git"}
                 onClick={() => showTab("git")}
               >
                 <span class="ow-widget-tab-label">{t("panel.git")}</span>
@@ -502,6 +504,7 @@ export function WibeWidget(props: {
                 type="button"
                 class="ow-widget-tab"
                 data-active={tab() === "graph" ? "true" : "false"}
+                aria-pressed={tab() === "graph"}
                 onClick={() => showTab("graph")}
               >
                 <span class="ow-widget-tab-label">{t("panel.graph")}</span>
@@ -510,6 +513,7 @@ export function WibeWidget(props: {
                 type="button"
                 class="ow-widget-tab"
                 data-active={tab() === "settings" ? "true" : "false"}
+                aria-pressed={tab() === "settings"}
                 onClick={() => showTab("settings")}
               >
                 <span class="ow-widget-tab-label">{t("panel.settings")}</span>

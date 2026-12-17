@@ -9,7 +9,7 @@ export const STATS_STYLE = `
   align-items: baseline;
   gap: 0.3em 0.9em;
   min-width: 0;
-  font-size: 0.85em;
+  font-size: 0.9em;
   font-variant-numeric: tabular-nums;
 }
 
@@ -34,8 +34,8 @@ export const STATS_STYLE = `
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  opacity: 0.6;
-  font-size: 0.9em;
+  color: var(--v2-text-text-muted, currentColor);
+  font-size: 1em;
   font-weight: 400;
 }
 
@@ -44,7 +44,7 @@ export const STATS_STYLE = `
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  opacity: 0.6;
+  color: var(--v2-text-text-muted, currentColor);
 }
 
 .ow-elapsed {

@@ -79,11 +79,16 @@ export function GitTree(props: GitTreeProps): JSX.Element {
   )
 }
 
+/** The host's state colors per file status, with the panel's own fallbacks for an older host. */
+export const STATUS_COLOR: Record<FileChange["status"], string> = {
+  added: "var(--v2-state-fg-success, #2e9e5b)",
+  modified: "var(--v2-state-fg-warning, #c98a00)",
+  deleted: "var(--v2-state-fg-danger, #d05050)",
+}
+
 function changeColor(change: FileChange | undefined): string | undefined {
   if (change === undefined) return undefined
-  if (change.status === "added") return "#2e9e5b"
-  if (change.status === "deleted") return "#d05050"
-  return "#c98a00"
+  return STATUS_COLOR[change.status]
 }
 
 interface DirectoryState {
@@ -302,10 +307,16 @@ export function TreeServiceRow(props: {
   error?: boolean
   onClick?: () => void
 }): JSX.Element {
+  const ctx = usePlugin()
   const row = () =>
     props.error === true ? "ow-tree-row ow-tree-row-service ow-tree-error" : "ow-tree-row ow-tree-row-service"
   const text = () => (
     <span class="ow-tree-service-text" title={props.text}>
+      <Show when={props.error === true}>
+        <span aria-hidden="true" style="display:inline-flex;vertical-align:middle;margin-right:0.25em">
+          <ctx.ui.Icon name="circle-exclamation" size="small" />
+        </span>
+      </Show>
       {props.text}
     </span>
   )
@@ -341,6 +352,7 @@ function TreeRow(props: {
   detailError?: boolean
   onClick: () => void
 }): JSX.Element {
+  const ctx = usePlugin()
   const color = () => changeColor(props.change)
   /** The directory totals worth showing: nothing for a directory with only zero counts. */
   const totals = (): ChangeTotals | undefined => {
@@ -348,23 +360,28 @@ function TreeRow(props: {
     if (value === undefined || (value.additions === 0 && value.deletions === 0)) return undefined
     return value
   }
+  /** Whether the row's change column has anything to show: a status, or a directory's line totals. */
+  const hasChange = (): boolean => props.change !== undefined || totals() !== undefined
   /** Whether the row has anything in its right column, so the leader only fills a gap that exists. */
-  const right = (): boolean => Boolean(props.detail) || props.change !== undefined || totals() !== undefined
+  const right = (): boolean => Boolean(props.detail) || hasChange()
   return (
     <button
       type="button"
       class="ow-tree-row"
       data-active={props.active === true ? "true" : undefined}
       data-muted={props.type === "file" && props.change === undefined ? "true" : undefined}
+      aria-expanded={props.type === "directory" ? props.expanded === true : undefined}
       onClick={() => props.onClick()}
-      title={props.detail}
+      title={props.identity}
     >
       <TreeGutter guides={props.guides} last={props.last} />
       <span class="ow-tree-chevron" aria-hidden="true">
-        {props.type === "directory" ? (props.expanded === true ? "▾" : "▸") : ""}
+        <Show when={props.type === "directory"}>
+          <ctx.ui.Icon name={props.expanded === true ? "chevron-down" : "chevron-right"} size="small" />
+        </Show>
       </span>
       <span class="ow-tree-icon" aria-hidden="true">
-        {props.type === "directory" ? "▣" : "▢"}
+        <ctx.ui.Icon name={props.type === "directory" ? "folder" : "file-document"} size="small" />
       </span>
       <span class={props.type === "directory" ? "ow-tree-name ow-tree-name-dir" : "ow-tree-name ow-tree-name-file"}>
         {props.name}
@@ -374,48 +391,55 @@ function TreeRow(props: {
       </Show>
       <Show when={props.detail}>
         <span class={props.detailError === true ? "ow-tree-detail ow-tree-detail-error" : "ow-tree-detail"}>
+          <Show when={props.detailError === true}>
+            <span aria-hidden="true" style="display:inline-flex;vertical-align:middle;margin-right:0.25em">
+              <ctx.ui.Icon name="circle-exclamation" size="small" />
+            </span>
+          </Show>
           {props.detail}
         </span>
       </Show>
-      <span class="ow-tree-change" style={`color:${color() ?? "inherit"}`}>
-        <Show when={props.change}>
-          {(change) => (
-            <>
-              <span class="ow-tree-change-letter">{statusLetter(change().status)}</span>
-              <AnimatedChange
-                value={change().additions}
-                identity={props.identity}
-                prefix="+"
-                class="ow-tree-change-count ow-tree-change-add"
-              />
-              <AnimatedChange
-                value={change().deletions}
-                identity={props.identity}
-                prefix="−"
-                class="ow-tree-change-count ow-tree-change-del"
-              />
-            </>
-          )}
-        </Show>
-        <Show when={totals()}>
-          {(value) => (
-            <span class="ow-tree-change-total">
-              <AnimatedChange
-                value={value().additions}
-                identity={props.identity}
-                prefix="+"
-                class="ow-tree-change-count ow-tree-change-add"
-              />
-              <AnimatedChange
-                value={value().deletions}
-                identity={props.identity}
-                prefix="−"
-                class="ow-tree-change-count ow-tree-change-del"
-              />
-            </span>
-          )}
-        </Show>
-      </span>
+      <Show when={hasChange()}>
+        <span class="ow-tree-change" style={`color:${color() ?? "inherit"}`}>
+          <Show when={props.change}>
+            {(change) => (
+              <>
+                <span class="ow-tree-change-letter">{statusLetter(change().status)}</span>
+                <AnimatedChange
+                  value={change().additions}
+                  identity={props.identity}
+                  prefix="+"
+                  class="ow-tree-change-count ow-tree-change-add"
+                />
+                <AnimatedChange
+                  value={change().deletions}
+                  identity={props.identity}
+                  prefix="−"
+                  class="ow-tree-change-count ow-tree-change-del"
+                />
+              </>
+            )}
+          </Show>
+          <Show when={totals()}>
+            {(value) => (
+              <span class="ow-tree-change-total">
+                <AnimatedChange
+                  value={value().additions}
+                  identity={props.identity}
+                  prefix="+"
+                  class="ow-tree-change-count ow-tree-change-add"
+                />
+                <AnimatedChange
+                  value={value().deletions}
+                  identity={props.identity}
+                  prefix="−"
+                  class="ow-tree-change-count ow-tree-change-del"
+                />
+              </span>
+            )}
+          </Show>
+        </span>
+      </Show>
     </button>
   )
 }

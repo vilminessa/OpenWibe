@@ -35,6 +35,7 @@ export const en = {
   "graph.fetched": "fetched {{when}} ago",
   "graph.ahead": "{{count}} ahead",
   "graph.behind": "{{count}} behind",
+  "graph.localCount": "{{count}} local",
   "stats.tokens": "tokens",
   "stats.cost": "cost",
   "stats.longest": "longest",

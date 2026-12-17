@@ -39,13 +39,13 @@ function MobilePanel(props: { session: MountedSession }): JSX.Element {
   return (
     <div style="display:flex;flex-direction:column;height:100%;min-height:0">
       <div style="display:flex;flex-wrap:wrap;gap:0.25em;min-width:0;padding:0.5em 0.75em 0">
-        <button type="button" onClick={() => setTab(AGENTS)} style={chip(AGENTS)}>
+        <button type="button" aria-pressed={tab() === AGENTS} onClick={() => setTab(AGENTS)} style={chip(AGENTS)}>
           {t("panel.agents")}
         </button>
-        <button type="button" onClick={() => setTab(GIT)} style={chip(GIT)}>
+        <button type="button" aria-pressed={tab() === GIT} onClick={() => setTab(GIT)} style={chip(GIT)}>
           {t("panel.git")}
         </button>
-        <button type="button" onClick={() => setTab(GRAPH)} style={chip(GRAPH)}>
+        <button type="button" aria-pressed={tab() === GRAPH} onClick={() => setTab(GRAPH)} style={chip(GRAPH)}>
           {t("panel.graph")}
         </button>
       </div>

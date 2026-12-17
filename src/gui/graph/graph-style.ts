@@ -61,7 +61,7 @@ export const GRAPH_STYLE = `
 
 .ow-graph-count {
   font-size: 0.8em;
-  opacity: 0.6;
+  color: var(--v2-text-text-muted, currentColor);
   font-variant-numeric: tabular-nums;
 }
 
@@ -115,7 +115,7 @@ export const GRAPH_STYLE = `
 .ow-graph-refs {
   display: inline-flex;
   gap: 0.25em;
-  flex: 0 1 auto;
+  flex: 0 3 auto;
   min-width: 0;
   max-width: 45%;
   overflow: hidden;
@@ -128,7 +128,7 @@ export const GRAPH_STYLE = `
   border: 1px solid rgba(127, 127, 127, 0.35);
   border-radius: 999px;
   background: rgba(127, 127, 127, 0.1);
-  font-size: 0.75em;
+  font-size: 0.85em;
   line-height: 1.6;
   white-space: nowrap;
   overflow: hidden;
@@ -136,8 +136,8 @@ export const GRAPH_STYLE = `
 }
 
 .ow-graph-ref[data-kind="head"] {
-  border-color: rgba(46, 158, 91, 0.55);
-  color: #2e9e5b;
+  border-color: color-mix(in srgb, var(--v2-state-fg-success, #2e9e5b) 55%, transparent);
+  color: var(--v2-state-fg-success, #2e9e5b);
 }
 
 .ow-graph-ref[data-kind="remote"] {
@@ -148,9 +148,10 @@ export const GRAPH_STYLE = `
   border-style: dashed;
 }
 
+/* The subject keeps its room: refs and meta give way first on a narrow card. */
 .ow-graph-subject {
   flex: 1 1 auto;
-  min-width: 0;
+  min-width: 6em;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -158,13 +159,18 @@ export const GRAPH_STYLE = `
 
 .ow-graph-meta {
   display: inline-flex;
-  flex: 0 1 auto;
+  flex: 0 3 auto;
   min-width: 0;
   max-width: 45%;
   overflow: hidden;
-  font-size: 0.8em;
-  opacity: 0.55;
+  font-size: 0.85em;
+  color: var(--v2-text-text-muted, currentColor);
   white-space: nowrap;
+}
+
+.ow-graph-time {
+  min-width: 0;
+  overflow: hidden;
   text-overflow: ellipsis;
 }
 
@@ -183,12 +189,22 @@ export const GRAPH_STYLE = `
   margin: 0;
   padding: 0.25em 0.75em;
   font-size: 0.85em;
-  opacity: 0.65;
+  color: var(--v2-text-text-muted, currentColor);
 }
 
 .ow-graph-state-error {
-  color: #c98a00;
-  opacity: 0.9;
+  display: flex;
+  align-items: center;
+  gap: 0.3em;
+  min-width: 0;
+  color: var(--v2-state-fg-danger, #d05050);
+}
+
+.ow-graph-state-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .ow-graph-more {
@@ -297,7 +313,7 @@ export const GRAPH_STYLE = `
   align-items: center;
   gap: 0.3em;
   font-size: 0.75em;
-  opacity: 0.65;
+  color: var(--v2-text-text-muted, currentColor);
   white-space: nowrap;
 }
 
@@ -307,16 +323,15 @@ export const GRAPH_STYLE = `
 
 .ow-graph-fetch-error {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 0.5em;
   min-width: 0;
   margin: 0;
   font-size: 0.8em;
-  color: #c98a00;
-  opacity: 0.9;
+  color: var(--v2-state-fg-danger, #d05050);
 }
 
-.ow-graph-fetch-error span {
+.ow-graph-fetch-error .ow-graph-state-text {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;

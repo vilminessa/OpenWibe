@@ -215,7 +215,7 @@ function GraphRow(props: {
         </span>
         <span class="ow-graph-meta">
           <span class="ow-graph-author">{props.commit.author}</span>
-          <span> · {relativeTime(props.commit.time, props.now, props.locale)} · </span>
+          <span class="ow-graph-time"> · {relativeTime(props.commit.time, props.now, props.locale)} · </span>
           <span class="ow-graph-hash">{props.commit.hash.slice(0, 7)}</span>
         </span>
       </div>
@@ -466,10 +466,20 @@ export function GraphView(props: { session: MountedSession }): JSX.Element {
       <header class="ow-graph-head">
         <div class="ow-graph-bar">
           <div class="ow-graph-switch">
-            <button type="button" data-active={all() ? "true" : "false"} onClick={() => choose(true)}>
+            <button
+              type="button"
+              data-active={all() ? "true" : "false"}
+              aria-pressed={all()}
+              onClick={() => choose(true)}
+            >
               {t("graph.all")}
             </button>
-            <button type="button" data-active={!all() ? "true" : "false"} onClick={() => choose(false)}>
+            <button
+              type="button"
+              data-active={!all() ? "true" : "false"}
+              aria-pressed={!all()}
+              onClick={() => choose(false)}
+            >
               {t("graph.current")}
             </button>
           </div>
@@ -478,7 +488,7 @@ export function GraphView(props: { session: MountedSession }): JSX.Element {
             <Show when={localCount() > 0}>
               <span class="ow-graph-count-local" title={t("graph.notPushed")}>
                 {" "}
-                ↑{localCount()}
+                {t("graph.localCount", { count: localCount() })}
               </span>
             </Show>
           </span>
@@ -555,7 +565,10 @@ export function GraphView(props: { session: MountedSession }): JSX.Element {
         <Show when={fetchError()}>
           {(message) => (
             <p class="ow-graph-fetch-error">
-              <span title={message()}>
+              <span aria-hidden="true" style="display:inline-flex;flex:none">
+                <ctx.ui.Icon name="circle-exclamation" size="small" />
+              </span>
+              <span class="ow-graph-state-text" title={message()}>
                 {t("graph.fetchFailed")}: {message()}
               </span>
               <button type="button" onClick={refresh} disabled={loading()}>
@@ -569,7 +582,12 @@ export function GraphView(props: { session: MountedSession }): JSX.Element {
         <Show when={error()}>
           {(message) => (
             <p class="ow-graph-state ow-graph-state-error">
-              {t("graph.error")}: {message()}
+              <span aria-hidden="true" style="display:inline-flex;flex:none">
+                <ctx.ui.Icon name="circle-exclamation" size="small" />
+              </span>
+              <span class="ow-graph-state-text">
+                {t("graph.error")}: {message()}
+              </span>
             </p>
           )}
         </Show>

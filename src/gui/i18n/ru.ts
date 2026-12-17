@@ -37,6 +37,7 @@ export const ru: Record<MessageKey, string> = {
   "graph.fetched": "получено {{when}} назад",
   "graph.ahead": "впереди {{count}}",
   "graph.behind": "позади {{count}}",
+  "graph.localCount": "локальных: {{count}}",
   "stats.tokens": "токены",
   "stats.cost": "стоимость",
   "stats.longest": "дольше всех",

@@ -28,9 +28,9 @@ import {
 import { createSyncRetries } from "./sync-retry"
 import { useOptionalPanel } from "./use-panel"
 
-const muted = "opacity:0.65"
+const muted = "color:var(--v2-text-text-muted, currentColor)"
 const headerButton =
-  "display:flex;align-items:center;gap:0.5em;min-width:0;width:100%;padding:0.15em 0.35em;border:0;border-radius:4px;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer"
+  "box-sizing:border-box;display:flex;align-items:center;gap:0.5em;min-width:0;width:100%;padding:0.15em 0.35em;border:0;border-radius:4px;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer"
 
 /** How many shell rows a project lists before folding the rest into a count. */
 const SHELL_ROWS = 5
@@ -287,6 +287,7 @@ function ProjectSection(props: {
   worktreeCollapsed: (key: string) => boolean
   onToggleWorktree: (key: string) => void
 }): JSX.Element {
+  const ctx = usePlugin()
   const root = () => props.row.path ?? ""
   // Outside agents are keyed by the project's root, so two projects fold independently.
   const outsideKey = () => `${normalizePath(root())}\n${OUTSIDE_WORKTREE}`
@@ -317,9 +318,15 @@ function ProjectSection(props: {
   const nestedGroupOf = createMemo(() => new Map(nested().map((group) => [group.directory, group])))
   return (
     <section style="display:flex;flex-direction:column;gap:0.3em">
-      <button type="button" onClick={props.onToggle} title={props.row.path} style={`${headerButton};font-weight:600`}>
-        <span aria-hidden="true" style={`${muted};font-size:0.85em`}>
-          {props.collapsed ? "▸" : "▾"}
+      <button
+        type="button"
+        onClick={props.onToggle}
+        title={props.row.path}
+        aria-expanded={!props.collapsed}
+        style={`${headerButton};font-weight:600`}
+      >
+        <span aria-hidden="true" style="display:inline-flex;align-self:center;flex:none">
+          <ctx.ui.Icon name={props.collapsed ? "chevron-right" : "chevron-down"} size="small" />
         </span>
         <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{props.row.name}</span>
         <Show when={props.row.path}>
@@ -334,7 +341,12 @@ function ProjectSection(props: {
         </Show>
         <Show when={branch(groups().single?.directory)}>
           {(name) => (
-            <span style={`${muted};font-size:0.85em;font-weight:400;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap`}>⎇ {name()}</span>
+            <span style={`${muted};font-size:0.85em;font-weight:400;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap`}>
+              <span aria-hidden="true">
+                <ctx.ui.Icon name="branch" size="small" />
+              </span>{" "}
+              {name()}
+            </span>
           )}
         </Show>
         <span style="margin-left:auto;flex:none">
@@ -374,12 +386,17 @@ function ProjectSection(props: {
         </Show>
         <Show when={props.row.shells.length > 0}>
           <section style="display:flex;flex-direction:column;gap:0.2em">
-            <button type="button" onClick={props.onToggleShells} style={`${headerButton};font-weight:600`}>
-              <span aria-hidden="true" style={`${muted};font-size:0.85em`}>
-                {props.shellsCollapsed ? "▸" : "▾"}
+            <button
+              type="button"
+              onClick={props.onToggleShells}
+              aria-expanded={!props.shellsCollapsed}
+              style={`${headerButton};font-weight:600`}
+            >
+              <span aria-hidden="true" style="display:inline-flex;align-self:center;flex:none">
+                <ctx.ui.Icon name={props.shellsCollapsed ? "chevron-right" : "chevron-down"} size="small" />
               </span>
-              <span aria-hidden="true" style={muted}>
-                ▣
+              <span aria-hidden="true" style={`${muted};display:inline-flex;align-self:center`}>
+                <ctx.ui.Icon name="terminal" size="small" />
               </span>
               <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{t("shells.label")}</span>
               <span style={`${muted};margin-left:auto;flex:none`}>[● {props.row.shells.length}]</span>
@@ -399,6 +416,7 @@ function ProjectSection(props: {
  * rest folded into a count after a few rows.
  */
 function ShellList(props: { shells: readonly ShellActivity[] }): JSX.Element {
+  const ctx = usePlugin()
   // The view's clock ticks only while the panel is visible and something runs, so a hidden panel holds no timer.
   const now = useNow(() => props.shells.length)
   return (
@@ -406,8 +424,8 @@ function ShellList(props: { shells: readonly ShellActivity[] }): JSX.Element {
       <For each={props.shells.slice(0, SHELL_ROWS)}>
         {(shell) => (
           <div class="ow-work-row" title={[shell.command, shell.directory].filter(Boolean).join("\n")}>
-            <span aria-hidden="true" style={muted}>
-              ▣
+            <span aria-hidden="true" style={`${muted};display:inline-flex;align-self:center;flex:none`}>
+              <ctx.ui.Icon name="terminal" size="small" />
             </span>
             <span class="ow-work-command">{t("shells.row")}</span>
             <Show when={shell.started}>
@@ -440,6 +458,7 @@ function AgentGroup(props: {
   collapsed: boolean
   onToggle: () => void
 }): JSX.Element {
+  const ctx = usePlugin()
   const branch = () =>
     props.directory === undefined
       ? undefined
@@ -448,13 +467,26 @@ function AgentGroup(props: {
     props.directory === undefined ? t("panel.outside") : worktreeLabel(props.root, props.directory)
   return (
     <section style="display:flex;flex-direction:column;gap:0.2em">
-      <button type="button" onClick={props.onToggle} title={props.directory} style={`${headerButton};font-weight:600`}>
-        <span aria-hidden="true" style={`${muted};font-size:0.85em`}>
-          {props.collapsed ? "▸" : "▾"}
+      <button
+        type="button"
+        onClick={props.onToggle}
+        title={props.directory}
+        aria-expanded={!props.collapsed}
+        style={`${headerButton};font-weight:600`}
+      >
+        <span aria-hidden="true" style="display:inline-flex;align-self:center;flex:none">
+          <ctx.ui.Icon name={props.collapsed ? "chevron-right" : "chevron-down"} size="small" />
         </span>
         <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{title()}</span>
         <Show when={branch()}>
-          {(name) => <span style={`${muted};font-size:0.85em;font-weight:400;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap`}>⎇ {name()}</span>}
+          {(name) => (
+            <span style={`${muted};font-size:0.85em;font-weight:400;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap`}>
+              <span aria-hidden="true">
+                <ctx.ui.Icon name="branch" size="small" />
+              </span>{" "}
+              {name()}
+            </span>
+          )}
         </Show>
         <span style="margin-left:auto;flex:none">
           <SubagentBadge count={props.activities.length} compact />
@@ -491,7 +523,7 @@ function ActivityList(props: {
                   type="button"
                   onClick={() => openActivity(ctx, props.session, activity())}
                   title={activity().description ?? activity().agent ?? activity().sessionID}
-                  style="display:flex;align-items:baseline;gap:0.4em;min-width:0;width:100%;padding:0.15em 0.35em;border:0;border-radius:4px;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer"
+                  style="box-sizing:border-box;display:flex;align-items:baseline;gap:0.4em;min-width:0;width:100%;padding:0.15em 0.35em;border:0;border-radius:4px;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer"
                 >
                   <span style="flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600">
                     {activity().agent ?? activity().jobID}
