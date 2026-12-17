@@ -41,6 +41,8 @@ export const ru: Record<MessageKey, string> = {
   "stats.tokens": "токены",
   "stats.cost": "стоимость",
   "stats.longest": "дольше всех",
+  "stats.speed": "tok/s",
+  "stats.speedHint": "Скорость генерации: токенов в секунду",
   "shells.label": "оболочки",
   "shells.row": "Оболочка",
   "shells.loading": "Загрузка оболочек…",

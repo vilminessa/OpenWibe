@@ -55,6 +55,15 @@ export const STATS_STYLE = `
   font-size: 0.9em;
 }
 
+.ow-metric {
+  flex: none;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  font-size: 0.85em;
+  font-weight: 400;
+  color: var(--v2-text-text-muted, currentColor);
+}
+
 .ow-work-row {
   display: flex;
   align-items: baseline;

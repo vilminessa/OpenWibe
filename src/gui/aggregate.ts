@@ -3,12 +3,14 @@ import { createKeyed } from "@opencode/plugin/gui"
 import type { Context } from "solid-js"
 import { createContext, createMemo, createSignal, onCleanup, untrack, useContext } from "solid-js"
 import type { GlobalCounts, ProjectCounts } from "./counts"
-import { emptyGlobalCounts, emptyProjectCounts, readGlobalCounts } from "./counts"
+import { emptyGlobalCounts, emptyProjectCounts, OUTSIDE_WORKTREE, readGlobalCounts } from "./counts"
 import type { ProjectScope } from "./project"
-import { readShellStats, readTokenStats } from "./stats/read"
+import { readShellStats } from "./stats/read"
+import type { SessionTotals, StatsSession } from "./stats/session-totals"
+import { sessionTotals, topSessions } from "./stats/session-totals"
 import type { ShellActivity } from "./stats/shells"
 import type { TokenLike } from "./stats/tokens"
-import { EMPTY_TOKENS } from "./stats/tokens"
+import { addTokens, EMPTY_TOKENS } from "./stats/tokens"
 import type { SubagentActivity } from "./subagents"
 import { collectWorktrees, isPathInside, normalizePath } from "./worktrees"
 
@@ -32,6 +34,12 @@ export interface Aggregate {
    * read did before.
    */
   project(scope: ProjectScope | undefined): ProjectCounts
+  /**
+   * One project's token usage, cost and the sessions they cover, or the whole server's when the scope cannot be told
+   * apart. A scope with an id reads that project's bucket; without one, its worktree or directory is matched to a
+   * project when the synced paths know it, as `project()` does.
+   */
+  usage(scope: ProjectScope | undefined): TokenStats
   /** The server-wide token usage, cost and the sessions they cover. */
   tokens(): TokenStats
   /** The running shell commands of the server, oldest first. */
@@ -45,6 +53,7 @@ const EMPTY_TOKEN_STATS: TokenStats = { tokens: EMPTY_TOKENS, cost: 0, sessions:
 interface Snapshot {
   global: GlobalCounts
   tokens: TokenStats
+  usageByProject: Map<string, TokenStats>
   shells: ShellActivity[]
   shellsError: boolean
   projectByPath: Map<string, string>
@@ -53,9 +62,43 @@ interface Snapshot {
 const EMPTY_SNAPSHOT: Snapshot = {
   global: emptyGlobalCounts(),
   tokens: EMPTY_TOKEN_STATS,
+  usageByProject: new Map(),
   shells: [],
   shellsError: false,
   projectByPath: new Map(),
+}
+
+/** One root's summed usage added to a running total, without mutating either. */
+function addUsage(total: TokenStats, entry: SessionTotals): TokenStats {
+  return {
+    tokens: addTokens(total.tokens, entry.tokens),
+    cost: total.cost + entry.cost,
+    sessions: total.sessions + entry.sessions,
+  }
+}
+
+/**
+ * The server's token usage and the usage of each project: every root's subtree is summed once by `sessionTotals`, then
+ * filed under the project of its root session, so a child is never counted twice. A root whose project is unknown
+ * files under the empty key, and the server total still covers it. A server that reports no usage yields zeros.
+ */
+function readUsage(sessions: readonly StatsSession[]): {
+  total: TokenStats
+  byProject: Map<string, TokenStats>
+} {
+  const totals = sessionTotals(sessions)
+  const projectOf = new Map<string, string | undefined>()
+  for (const session of sessions) projectOf.set(session.id, session.projectID)
+  let total = EMPTY_TOKEN_STATS
+  const byProject = new Map<string, TokenStats>()
+  for (const rootID of topSessions(sessions)) {
+    const entry = totals.get(rootID)
+    if (entry === undefined) continue
+    total = addUsage(total, entry)
+    const projectID = projectOf.get(rootID) ?? OUTSIDE_WORKTREE
+    byProject.set(projectID, addUsage(byProject.get(projectID) ?? EMPTY_TOKEN_STATS, entry))
+  }
+  return { total, byProject }
 }
 
 /** Every directory a project runs in, mapped to its id: from the synced project list and the root sessions. */
@@ -90,10 +133,14 @@ function readSnapshot(data: Data): Snapshot {
     global = emptyGlobalCounts()
   }
   let tokens = EMPTY_TOKEN_STATS
+  let usageByProject = new Map<string, TokenStats>()
   try {
-    tokens = readTokenStats(data, sessions)
+    const usage = readUsage(sessions)
+    tokens = usage.total
+    usageByProject = usage.byProject
   } catch {
     tokens = EMPTY_TOKEN_STATS
+    usageByProject = new Map()
   }
   let shells: ShellActivity[] = []
   let shellsError = false
@@ -102,7 +149,7 @@ function readSnapshot(data: Data): Snapshot {
   } catch {
     shellsError = true
   }
-  return { global, tokens, shells, shellsError, projectByPath: projectPaths(data, sessions) }
+  return { global, tokens, usageByProject, shells, shellsError, projectByPath: projectPaths(data, sessions) }
 }
 
 /** The most specific project directory containing one of the scope's directories, or undefined when none does. */
@@ -154,6 +201,22 @@ export function projectFromGlobal(
 }
 
 /**
+ * One project's usage, filtered from the already computed totals. A scope with an id reads that project's bucket;
+ * without one, its worktree or directory is matched to a project when `projectByPath` knows it. A scope that matches
+ * no project reads the server total, which is what an unscoped read shows.
+ */
+export function usageFromProjects(
+  total: TokenStats,
+  byProject: ReadonlyMap<string, TokenStats>,
+  scope: ProjectScope | undefined,
+  projectByPath: ReadonlyMap<string, string> = new Map(),
+): TokenStats {
+  const projectID = scope?.id ?? (scope === undefined ? undefined : projectIDAt(scope, projectByPath))
+  if (projectID === undefined) return total
+  return byProject.get(projectID) ?? EMPTY_TOKEN_STATS
+}
+
+/**
  * The server's derived state as one set of memos. Every accessor reads the same snapshot memo, so an event of the
  * session, job or project store recomputes the aggregation once, however many views read it. `data` is read on every
  * run, so a restarted server is followed; the snapshot of the old generation is released with its memo value.
@@ -166,6 +229,8 @@ export function createAggregate(data: () => Data | undefined): Aggregate {
   return {
     global: () => snapshot().global,
     project: (scope) => projectFromGlobal(snapshot().global, scope, snapshot().projectByPath),
+    usage: (scope) =>
+      usageFromProjects(snapshot().tokens, snapshot().usageByProject, scope, snapshot().projectByPath),
     tokens: () => snapshot().tokens,
     shells: () => snapshot().shells,
     shellsError: () => snapshot().shellsError,
@@ -181,6 +246,7 @@ export const AggregateContext: Context<Aggregate> = createContext<Aggregate>() a
 const EMPTY_AGGREGATE: Aggregate = {
   global: () => emptyGlobalCounts(),
   project: (scope) => projectFromGlobal(emptyGlobalCounts(), scope),
+  usage: (scope) => usageFromProjects(EMPTY_TOKEN_STATS, EMPTY_SNAPSHOT.usageByProject, scope),
   tokens: () => EMPTY_TOKEN_STATS,
   shells: () => [],
   shellsError: () => false,
@@ -197,6 +263,7 @@ const [current, setCurrent] = createSignal<Aggregate>(EMPTY_AGGREGATE)
 const live: Aggregate = {
   global: () => current().global(),
   project: (scope) => current().project(scope),
+  usage: (scope) => current().usage(scope),
   tokens: () => current().tokens(),
   shells: () => current().shells(),
   shellsError: () => current().shellsError(),

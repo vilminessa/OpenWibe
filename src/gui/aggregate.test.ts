@@ -5,7 +5,7 @@ import type { SubagentActivity } from "./subagents"
 import { mockSolidClient } from "./test-solid"
 
 const solid = await mockSolidClient()
-const { createAggregate, projectFromGlobal, provideAggregate, useAggregate } = await import("./aggregate")
+const { createAggregate, projectFromGlobal, provideAggregate, usageFromProjects, useAggregate } = await import("./aggregate")
 
 interface FakeSession {
   id: string
@@ -62,6 +62,10 @@ function activity(jobID: string): SubagentActivity {
   return { jobID, parentSessionID: "root", sessionID: "child", status: "running" }
 }
 
+function usage(input: number) {
+  return { input, output: 0, reasoning: 0, cache: { read: 0, write: 0 } }
+}
+
 function withRoot<T>(fn: () => T): T {
   return solid.createRoot((dispose) => {
     try {
@@ -102,6 +106,33 @@ describe("projectFromGlobal", () => {
   test("falls back to every project when nothing matches, as the unscoped read did", () => {
     expect(projectFromGlobal(global, { worktree: "D:/none" }, new Map()).total).toBe(3)
     expect(projectFromGlobal(global, undefined).total).toBe(3)
+  })
+})
+
+describe("usageFromProjects", () => {
+  const total = { tokens: usage(3), cost: 0.3, sessions: 2 }
+  const byProject = new Map([["p1", { tokens: usage(2), cost: 0.2, sessions: 1 }]])
+
+  test("reads the bucket of a known project id", () => {
+    expect(usageFromProjects(total, byProject, { id: "p1" })).toEqual({
+      tokens: usage(2),
+      cost: 0.2,
+      sessions: 1,
+    })
+  })
+
+  test("is empty for a project id with no bucket", () => {
+    expect(usageFromProjects(total, byProject, { id: "p3" }).sessions).toBe(0)
+  })
+
+  test("finds the project by a worktree inside it", () => {
+    const paths = new Map([["C:/p1", "p1"]])
+    expect(usageFromProjects(total, byProject, { worktree: "C:/p1/src/deep" }, paths).sessions).toBe(1)
+  })
+
+  test("falls back to the server total when nothing matches", () => {
+    expect(usageFromProjects(total, byProject, { worktree: "D:/none" }, new Map())).toEqual(total)
+    expect(usageFromProjects(total, byProject, undefined)).toEqual(total)
   })
 })
 
@@ -153,6 +184,13 @@ describe("createAggregate", () => {
       expect(aggregate.tokens().tokens.input).toBe(17)
       expect(aggregate.tokens().cost).toBeCloseTo(1.7)
       expect(aggregate.tokens().sessions).toBe(4)
+      expect(aggregate.usage({ id: "p1" }).tokens.input).toBe(15)
+      expect(aggregate.usage({ id: "p1" }).cost).toBeCloseTo(1.5)
+      expect(aggregate.usage({ id: "p1" }).sessions).toBe(2)
+      expect(aggregate.usage({ worktree: "C:/p1/wt/deep" }).tokens.input).toBe(15)
+      expect(aggregate.usage({ id: "p2" }).tokens.input).toBe(2)
+      expect(aggregate.usage({ id: "missing" }).sessions).toBe(0)
+      expect(aggregate.usage(undefined).tokens.input).toBe(17)
       expect(aggregate.shells().map((shell) => shell.jobID)).toEqual(["s1"])
       expect(aggregate.shellsError()).toBe(false)
     })
@@ -164,6 +202,8 @@ describe("createAggregate", () => {
       expect(aggregate.global()).toEqual({ total: 0, byProject: new Map() })
       expect(aggregate.project({ id: "p1" }).total).toBe(0)
       expect(aggregate.tokens().sessions).toBe(1)
+      expect(aggregate.usage(undefined).sessions).toBe(1)
+      expect(aggregate.usage({ id: "p1" }).sessions).toBe(1)
       expect(aggregate.shells()).toEqual([])
       expect(aggregate.shellsError()).toBe(false)
     })

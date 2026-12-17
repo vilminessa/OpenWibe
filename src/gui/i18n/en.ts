@@ -39,6 +39,8 @@ export const en = {
   "stats.tokens": "tokens",
   "stats.cost": "cost",
   "stats.longest": "longest",
+  "stats.speed": "tok/s",
+  "stats.speedHint": "Generated output tokens per second",
   "shells.label": "shells",
   "shells.row": "Shell",
   "shells.loading": "Loading shells…",

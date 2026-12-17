@@ -10,10 +10,12 @@ import { plural, t } from "../copy"
 import type { CountsProject, ProjectCounts } from "../counts"
 import { emptyGlobalCounts, emptyProjectCounts, OUTSIDE_WORKTREE } from "../counts"
 import { ClockContext, createClockHub, useNow } from "../stats/clock"
-import { formatDuration } from "../stats/format"
+import { formatDuration, formatTokens, formatUSD } from "../stats/format"
 import type { ShellActivity } from "../stats/shells"
 import { shellsByProject } from "../stats/shells"
+import { createSpeeds, type Speeds } from "../stats/speed"
 import { durationLabels, StatsStrip } from "../stats/StatsStrip"
+import { totalTokens, type TokenLike } from "../stats/tokens"
 import type { SubagentActivity } from "../subagents"
 import { normalizePath } from "../worktrees"
 import {
@@ -34,6 +36,17 @@ const headerButton =
 
 /** How many shell rows a project lists before folding the rest into a count. */
 const SHELL_ROWS = 5
+
+/** The title of a usage readout: every part named, with its full count. */
+function tokenBreakdown(tokens: TokenLike): string {
+  return [
+    `${t("tokens.input")}: ${tokens.input}`,
+    `${t("tokens.output")}: ${tokens.output}`,
+    `${t("tokens.reasoning")}: ${tokens.reasoning}`,
+    `${t("tokens.cacheRead")}: ${tokens.cache.read}`,
+    `${t("tokens.cacheWrite")}: ${tokens.cache.write}`,
+  ].join(" · ")
+}
 
 /** A project with its counts, running shells, and the name and path the agents tab shows for it. */
 interface ProjectRow {
@@ -84,6 +97,8 @@ export function AgentsView(props: { session: MountedSession }): JSX.Element {
   const clock = createClockHub(visible)
   const aggregate = useAggregate()
   const data = () => props.session.server.data
+  // One subscription for the whole view: the strip and every agent row read their speeds from it.
+  const speeds = createSpeeds(data)
   const global = createMemo(() => (visible() ? aggregate.global() : emptyGlobalCounts()))
   const total = createMemo(() => global().total)
   const activities = createMemo(() =>
@@ -238,7 +253,7 @@ export function AgentsView(props: { session: MountedSession }): JSX.Element {
         </Show>
       </header>
 
-      <StatsStrip session={props.session} agents={total()} />
+      <StatsStrip session={props.session} agents={total()} speeds={speeds} />
 
       <Show when={!loading() && total() === 0}>
         <p style={`margin:0;${muted}`}>{t("noAgents")}</p>
@@ -252,6 +267,7 @@ export function AgentsView(props: { session: MountedSession }): JSX.Element {
                 <li>
                   <ProjectSection
                     session={props.session}
+                    speeds={speeds}
                     row={row()}
                     collapsed={collapsedProjects[id] === true}
                     onToggle={() => toggleProject(id)}
@@ -279,6 +295,7 @@ export function AgentsView(props: { session: MountedSession }): JSX.Element {
  */
 function ProjectSection(props: {
   session: MountedSession
+  speeds: Speeds
   row: ProjectRow
   collapsed: boolean
   onToggle: () => void
@@ -288,6 +305,10 @@ function ProjectSection(props: {
   onToggleWorktree: (key: string) => void
 }): JSX.Element {
   const ctx = usePlugin()
+  const aggregate = useAggregate()
+  const locale = () => ctx.locale.locale()
+  // The project's own usage, from the aggregate's per-project buckets: never the server-wide number of the strip.
+  const usage = createMemo(() => aggregate.usage({ id: props.row.id }))
   const root = () => props.row.path ?? ""
   // Outside agents are keyed by the project's root, so two projects fold independently.
   const outsideKey = () => `${normalizePath(root())}\n${OUTSIDE_WORKTREE}`
@@ -349,6 +370,14 @@ function ProjectSection(props: {
             </span>
           )}
         </Show>
+        <Show when={usage().sessions > 0}>
+          <span class="ow-metric" title={tokenBreakdown(usage().tokens)}>
+            ⇅ {formatTokens(totalTokens(usage().tokens), locale())}
+          </span>
+          <span class="ow-metric" title={`$${usage().cost.toFixed(4)}`}>
+            {formatUSD(usage().cost, locale())}
+          </span>
+        </Show>
         <span style="margin-left:auto;flex:none">
           <SubagentBadge count={props.row.counts.total} compact />
         </span>
@@ -362,6 +391,7 @@ function ProjectSection(props: {
                 {(directory) => (
                   <AgentGroup
                     session={props.session}
+                    speeds={props.speeds}
                     root={root()}
                     directory={directory}
                     activities={nestedGroupOf().get(directory)?.activities ?? []}
@@ -373,6 +403,7 @@ function ProjectSection(props: {
               <Show when={groups().outside.length > 0}>
                 <AgentGroup
                   session={props.session}
+                  speeds={props.speeds}
                   root={root()}
                   activities={groups().outside}
                   collapsed={props.worktreeCollapsed(outsideKey())}
@@ -382,7 +413,14 @@ function ProjectSection(props: {
             </div>
           }
         >
-          {(single) => <ActivityList session={props.session} root={root()} activities={single().activities} />}
+          {(single) => (
+            <ActivityList
+              session={props.session}
+              speeds={props.speeds}
+              root={root()}
+              activities={single().activities}
+            />
+          )}
         </Show>
         <Show when={props.row.shells.length > 0}>
           <section style="display:flex;flex-direction:column;gap:0.2em">
@@ -452,6 +490,7 @@ function ShellList(props: { shells: readonly ShellActivity[] }): JSX.Element {
  */
 function AgentGroup(props: {
   session: MountedSession
+  speeds: Speeds
   root: string
   directory?: string
   activities: readonly SubagentActivity[]
@@ -493,7 +532,12 @@ function AgentGroup(props: {
         </span>
       </button>
       <Show when={!props.collapsed}>
-        <ActivityList session={props.session} root={props.root} activities={props.activities} />
+        <ActivityList
+          session={props.session}
+          speeds={props.speeds}
+          root={props.root}
+          activities={props.activities}
+        />
       </Show>
     </section>
   )
@@ -501,10 +545,12 @@ function AgentGroup(props: {
 
 function ActivityList(props: {
   session: MountedSession
+  speeds: Speeds
   root: string
   activities: readonly SubagentActivity[]
 }): JSX.Element {
   const ctx = usePlugin()
+  const locale = () => ctx.locale.locale()
   // The view's clock ticks only while the panel is visible and agents run, so a hidden panel holds no timer.
   const now = useNow(() => props.activities.length)
   // The activities are rebuilt with every count and re-sorted on every read. Key the render by job id and read
@@ -539,6 +585,13 @@ function ActivityList(props: {
                   <Show when={activity().started}>
                     {(started) => (
                       <span class="ow-elapsed">· {formatDuration(now() - started(), durationLabels())}</span>
+                    )}
+                  </Show>
+                  <Show when={props.speeds.speed(activity().sessionID)}>
+                    {(reading) => (
+                      <span class="ow-metric" title={t("stats.speedHint")}>
+                        ⚡ {formatTokens(reading().tokensPerSecond, locale())}
+                      </span>
                     )}
                   </Show>
                   <Show when={activityLabel(props.root, activity())}>

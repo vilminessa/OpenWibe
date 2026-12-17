@@ -9,6 +9,7 @@ import { useNow } from "./clock"
 import type { DurationLabels } from "./format"
 import { formatDuration, formatTokens, formatUSD } from "./format"
 import type { ShellActivity } from "./shells"
+import type { Speeds } from "./speed"
 import { EMPTY_TOKENS, totalTokens } from "./tokens"
 
 /** The duration unit names of the plugin's interface language. */
@@ -28,7 +29,7 @@ export function durationLabels(): DurationLabels {
  * server's synced data, so it updates with it and polls nothing. Elapsed readouts tick once a second only while the
  * panel is visible and something runs, and `now` is read in the leaf spans, never in the aggregates above them.
  */
-export function StatsStrip(props: { session: MountedSession; agents: number }): JSX.Element {
+export function StatsStrip(props: { session: MountedSession; agents: number; speeds: Speeds }): JSX.Element {
   const ctx = usePlugin()
   const panel = useOptionalPanel()
   const aggregate = useAggregate()
@@ -49,6 +50,25 @@ export function StatsStrip(props: { session: MountedSession; agents: number }): 
   const shells = createMemo(() => shellState().shells)
   const running = createMemo(() => shells().length)
   const hasJobs = () => typeof data().job?.list === "function"
+  // The generation speed of the sessions the server is running, summed; undefined while none has a reading.
+  const speedTotal = createMemo((): number | undefined => {
+    if (!visible()) return undefined
+    const source = data()
+    const active = typeof source.session.active === "function" ? source.session.active() : []
+    let total = 0
+    let seen = false
+    for (const sessionID of active) {
+      const reading = props.speeds.speed(sessionID)
+      if (reading === undefined) continue
+      total += reading.tokensPerSecond
+      seen = true
+    }
+    return seen ? total : undefined
+  })
+  const speedText = (): string => {
+    const value = speedTotal()
+    return value === undefined ? "-" : formatTokens(value, locale())
+  }
   // Under the agents view the strip shares its clock; elsewhere it keeps one of its own, ticking while shells run.
   const now = useNow(running, visible)
 
@@ -92,6 +112,12 @@ export function StatsStrip(props: { session: MountedSession; agents: number }): 
       <span class="ow-stat">
         <span class="ow-stat-value">{formatUSD(tokenStats().cost, locale())}</span>
         <span class="ow-stat-label">{t("stats.cost")}</span>
+      </span>
+      <span class="ow-stat" title={t("stats.speedHint")}>
+        <span class="ow-stat-value">⚡ {speedText()}</span>
+        <Show when={speedTotal() !== undefined}>
+          <span class="ow-stat-label">{t("stats.speed")}</span>
+        </Show>
       </span>
       <Show when={longest()}>
         {(started) => (
