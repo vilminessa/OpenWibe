@@ -71,11 +71,15 @@ export function speedOf(
   return { tokensPerSecond: grown / (elapsed / 1000), sampledAt: last.at }
 }
 
+/** How often the active sessions are sampled from the token store, in milliseconds. */
+const SAMPLE_MS = 1000
+
 /**
  * Follows the server's usage events and keeps a short sample series per session, so a view can read any session's
  * generation speed without polling. Each `session.usage.updated` carries the session's tokens; an older server that
- * omits them falls back to the synced session. A new `Data` generation starts over, and the subscription is released
- * with the owner.
+ * omits them falls back to the synced session. Usage events are too sparse for a live reading (one long step may not
+ * emit any for minutes), so the active sessions are also sampled once a second from the synced token store. A new
+ * `Data` generation starts over, and the subscription and the sampler are released with the owner.
  */
 export function createSpeeds(data: () => Data | undefined): Speeds {
   const series = new Map<string, SpeedSample[]>()
@@ -107,6 +111,19 @@ export function createSpeeds(data: () => Data | undefined): Speeds {
     })
     onCleanup(off)
   })
+
+  // The once-a-second sampler keeps the series fresh while a session runs, whatever the event rate is.
+  const sampler = setInterval(() => {
+    const source = data()
+    if (source === undefined) return
+    const active = typeof source.session.active === "function" ? source.session.active() : []
+    const at = Date.now()
+    for (const sessionID of active) {
+      const output = source.session.get(sessionID)?.tokens?.output
+      if (output !== undefined) record(sessionID, output, at)
+    }
+  }, SAMPLE_MS)
+  onCleanup(() => clearInterval(sampler))
 
   return {
     speed: (sessionID) => {
