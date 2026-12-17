@@ -1,11 +1,13 @@
-import type { Context, MountedSession } from "@opencode/plugin/gui"
+import type { MountedSession } from "@opencode/plugin/gui"
 import { createKeyed, usePlugin } from "@opencode/plugin/gui"
 import type { JSX } from "solid-js"
-import { createEffect, createMemo, For, Show } from "solid-js"
+import { createMemo, For, Show } from "solid-js"
 import { createStore } from "solid-js/store"
 import { useAggregate } from "../aggregate"
-import { SubagentBadge } from "../components/SubagentBadge"
+import type { AgentNode } from "../agents/tree"
+import { emptyAgentTree } from "../agents/tree"
 import { Leader } from "../components/Leader"
+import { SubagentBadge } from "../components/SubagentBadge"
 import { hideZeros, shown } from "../components/zero-setting"
 import { plural, t } from "../copy"
 import type { CountsProject, ProjectCounts } from "../counts"
@@ -14,20 +16,13 @@ import { ClockContext, createClockHub, useNow } from "../stats/clock"
 import { formatDuration, formatTokens, formatUSD } from "../stats/format"
 import type { ShellActivity } from "../stats/shells"
 import { shellsByProject } from "../stats/shells"
-import { movingSpeed, type Speeds, useSpeeds } from "../stats/speed"
+import type { Speeds } from "../stats/speed"
+import { useSpeeds } from "../stats/speed"
 import { durationLabels, StatsStrip } from "../stats/StatsStrip"
 import { totalTokens, type TokenLike } from "../stats/tokens"
-import type { SubagentActivity } from "../subagents"
-import { normalizePath } from "../worktrees"
-import {
-  activityLabel,
-  entryName,
-  projectSource,
-  sortActivities,
-  visibleBuckets,
-  worktreeLabel,
-  type WorktreeBucket,
-} from "./rows"
+import { collectWorktrees, matchWorktree, normalizePath } from "../worktrees"
+import { AgentTree } from "./AgentTree"
+import { entryName, projectSource, worktreeLabel } from "./rows"
 import { createSyncRetries } from "./sync-retry"
 import { useOptionalPanel } from "./use-panel"
 
@@ -49,7 +44,12 @@ function tokenBreakdown(tokens: TokenLike): string {
   ].join(" · ")
 }
 
-/** A project with its counts, running shells, and the name and path the agents tab shows for it. */
+/** Whether a node or its subtree is a placeholder: a job named a session the store does not have yet. */
+function missingBelow(node: AgentNode): boolean {
+  return node.missing || node.children.some((child) => missingBelow(child))
+}
+
+/** A project with its counts, running shells, and the name, path and worktrees the agents tab shows for it. */
 interface ProjectRow {
   id: string
   name: string
@@ -57,6 +57,8 @@ interface ProjectRow {
   counts: ProjectCounts
   shells: readonly ShellActivity[]
   current: boolean
+  /** Every directory the project can run in, so a root agent groups under the worktree it runs in. */
+  worktrees: readonly string[]
 }
 
 /**
@@ -80,14 +82,11 @@ export function AgentsTabLabel(props: { session: MountedSession }): JSX.Element 
   )
 }
 
-function openActivity(ctx: Context, session: MountedSession, activity: SubagentActivity): void {
-  ctx.tabs.open({ server: session.server.id, id: activity.sessionID }, { focus: true })
-}
-
 /**
- * The agents tab: every running subagent of the server, in every project, under one total. Projects are listed
- * with their agents' count, the current project first, and each project opens into its worktrees (or its agents
- * outside them). A click on a header folds it, and a click on an agent opens its session.
+ * The agents tab: the server's primary agents with their subagents as a forest per project, and every running agent
+ * under one total. Projects are listed with their subagent count, the current project first, and each project opens
+ * into its worktrees (or its agents outside them). A click on a header folds it, and a click on an agent opens its
+ * session.
  */
 export function AgentsView(props: { session: MountedSession }): JSX.Element {
   const panel = useOptionalPanel()
@@ -101,10 +100,24 @@ export function AgentsView(props: { session: MountedSession }): JSX.Element {
   // The window's shared speeds: a remount of this view reads the series already gathered, losing no reading.
   const speeds = useSpeeds()
   const global = createMemo(() => (visible() ? aggregate.global() : emptyGlobalCounts()))
-  const total = createMemo(() => global().total)
-  const activities = createMemo(() =>
-    [...global().byProject.values()].flatMap((counts) => [...counts.byWorktree.values()].flat()),
-  )
+  // The whole agent forest. The header counts every running agent, while the tab, project and widget badges keep
+  // counting running subagents (counts.ts): the tree is the whole picture, the badges the subagent load.
+  const tree = createMemo(() => (visible() ? aggregate.agents() : emptyAgentTree()))
+  const running = createMemo(() => tree().running)
+  // The roots of each project, keyed like the counts (a root without a project files under the empty key).
+  const rootsByProject = createMemo(() => {
+    const map = new Map<string, AgentNode[]>()
+    for (const root of tree().roots) {
+      const id = root.projectID ?? OUTSIDE_WORKTREE
+      const list = map.get(id)
+      if (list === undefined) map.set(id, [root])
+      else list.push(root)
+    }
+    return map
+  })
+  const rootsOf = (projectID: string): readonly AgentNode[] => rootsByProject().get(projectID) ?? []
+  const rootRunning = (projectID: string): number =>
+    rootsOf(projectID).reduce((sum, root) => sum + root.runningTotal, 0)
   const currentProjectID = () => props.session.project?.id
 
   const projectOf = (projectID: string): CountsProject | undefined => data().project?.get?.(projectID)
@@ -116,16 +129,18 @@ export function AgentsView(props: { session: MountedSession }): JSX.Element {
   const rows = createMemo(() => {
     const byProject = global().byProject
     const shellsByID = shellsOf()
-    // A project is listed when it has agents or shells, so a project running only shell commands still shows.
-    const ids = new Set<string>([...byProject.keys(), ...shellsByID.keys()])
+    // A project is listed when it has agents, a tree root or shells, so a project running only shell commands or
+    // showing only an idle primary agent still shows.
+    const ids = new Set<string>([...byProject.keys(), ...shellsByID.keys(), ...rootsByProject().keys()])
     const list: ProjectRow[] = []
     for (const id of ids) {
       const counts = byProject.get(id) ?? emptyProjectCounts()
       const projectShells = shellsByID.get(id) ?? []
-      if (counts.total === 0 && projectShells.length === 0) continue
+      const roots = rootsOf(id)
+      if (counts.total === 0 && projectShells.length === 0 && roots.length === 0) continue
       // Shells of an unknown project never make a row of their own: they join the unknown-project row when agents
       // already show one, and otherwise stay in the strip's summary only.
-      if (id === "" && counts.total === 0) continue
+      if (id === "" && counts.total === 0 && roots.length === 0) continue
       const project = projectOf(id)
       const current = id === currentProjectID()
       // The current project's spelling comes from the app, which also carries worktrees found on disk.
@@ -134,13 +149,18 @@ export function AgentsView(props: { session: MountedSession }): JSX.Element {
         (current ? props.session.project?.name : undefined) ??
         project?.name ??
         (path === undefined ? id : entryName(path))
-      list.push({ id, name, path, counts, shells: projectShells, current })
+      const scope = current
+        ? props.session.project
+        : project === undefined
+          ? undefined
+          : { ...project, worktree: project.canonical }
+      list.push({ id, name, path, counts, shells: projectShells, current, worktrees: collectWorktrees(scope) })
     }
     list.sort((left, right) => {
       if (left.current !== right.current) return left.current ? -1 : 1
-      // The heaviest project first, counting both running agents and running shells.
-      const leftRunning = left.counts.total + left.shells.length
-      const rightRunning = right.counts.total + right.shells.length
+      // The heaviest project first, counting running subagents, tree agents and running shells.
+      const leftRunning = left.counts.total + left.shells.length + rootRunning(left.id)
+      const rightRunning = right.counts.total + right.shells.length + rootRunning(right.id)
       if (leftRunning !== rightRunning) return rightRunning - leftRunning
       if (left.name !== right.name) return left.name < right.name ? -1 : 1
       return left.id < right.id ? -1 : left.id > right.id ? 1 : 0
@@ -162,29 +182,55 @@ export function AgentsView(props: { session: MountedSession }): JSX.Element {
   const toggleWorktree = (key: string): void => setCollapsedWorktrees(key, (value) => !value)
   const toggleShells = (projectID: string): void => setCollapsedShells(projectID, (value) => !value)
 
-  // A subagent's child session may not be in the store yet, so its activity has no directory and falls outside every
-  // worktree. Ask the Data API for each such session once; a failure forgets it, so the next data event retries, and
-  // a client without the sync API is left alone. No polling: the store's own updates re-run this. A restarted server
-  // replaces its data store, so what was asked of the old one starts over with the new.
-  let syncedData: ReturnType<typeof data>
-  const synced = new Set<string>()
-  createEffect(() => {
-    const source = props.session.server.data
-    if (syncedData !== source) {
-      syncedData = source
-      synced.clear()
-    }
-    const session = source.session
-    const sync = session.sync
-    if (typeof sync !== "function") return
-    for (const activity of activities()) {
-      if (activity.directory !== undefined || synced.has(activity.sessionID)) continue
-      synced.add(activity.sessionID)
-      void sync.call(session, activity.sessionID).catch(() => {
-        synced.delete(activity.sessionID)
-      })
-    }
-  })
+  // A job may name a child session the store does not have yet, so the tree shows it as a placeholder. Ask the Data
+  // API for each such root's children once per Data generation; a failure forgets the root, so a bounded retry runs
+  // again, and a client without the sync API is left alone. No polling: the store's own update after a sync re-runs
+  // this, and the set keeps it from repeating. A restarted server replaces its data store, so what was asked of the
+  // old one starts over with the new.
+  const missingRoots = createMemo(() =>
+    tree()
+      .roots.filter((root) => missingBelow(root))
+      .map((root) => root.sessionID),
+  )
+  let childSyncedData: ReturnType<typeof data>
+  const childSynced = new Set<string>()
+  const childRetries = createSyncRetries()
+  createKeyed(
+    () =>
+      (panel?.visible() ?? true)
+        ? { roots: missingRoots(), retry: childRetries.retry(), data: props.session.server.data }
+        : undefined,
+    (sync) => {
+      if (childSyncedData !== sync.data) {
+        childSyncedData = sync.data
+        childSynced.clear()
+      }
+      // A root that left the list no longer needs its budget; the listed ones keep their counts.
+      childRetries.reset(sync.roots)
+      const session = sync.data.session
+      const syncChildren = session.sync
+      if (typeof syncChildren !== "function") return
+      for (const rootID of sync.roots) {
+        if (childSynced.has(rootID)) continue
+        childSynced.add(rootID)
+        void syncChildren.call(session, rootID, { children: true }).then(
+          () => childRetries.succeeded(rootID),
+          () => {
+            childSynced.delete(rootID)
+            // Bumping the retry counter re-runs this root a bounded number of times.
+            childRetries.failed(rootID)
+          },
+        )
+      }
+    },
+    {
+      equals: (previous, next) =>
+        previous.data === next.data &&
+        previous.retry === next.retry &&
+        previous.roots.length === next.roots.length &&
+        previous.roots.every((root, index) => root === next.roots[index]),
+    },
+  )
 
   // The branch of each shown worktree is read from synced VCS data; ask for it once per worktree while the tab is
   // shown. Only worktrees with agents are asked for, and a folded project asks for none, so other projects cost
@@ -242,12 +288,12 @@ export function AgentsView(props: { session: MountedSession }): JSX.Element {
   const content = (
     <div style="display:flex;flex-direction:column;gap:0.75em;padding:0.75em;font-size:0.9em">
       <header style="display:flex;align-items:baseline;gap:0.45em;flex-wrap:wrap">
-        <Show when={shown(total(), hideZeros())}>
+        <Show when={shown(running(), hideZeros())}>
           <span aria-hidden="true" style="font-size:1.1em">
             ●
           </span>
-          <span title={plural("subagents.running", total())} style="font-size:1.7em;font-weight:700;line-height:1">
-            {total()}
+          <span title={plural("subagents.running", running())} style="font-size:1.7em;font-weight:700;line-height:1">
+            {running()}
           </span>
         </Show>
         <span style={muted}>{t("panel.agents")}</span>
@@ -256,9 +302,9 @@ export function AgentsView(props: { session: MountedSession }): JSX.Element {
         </Show>
       </header>
 
-      <StatsStrip session={props.session} agents={total()} speeds={speeds} />
+      <StatsStrip session={props.session} agents={tree().runningSubagents} speeds={speeds} />
 
-      <Show when={!loading() && total() === 0 && aggregate.shells().length === 0}>
+      <Show when={!loading() && tree().roots.length === 0 && aggregate.shells().length === 0}>
         <p style={`margin:0;${muted}`}>{t("agents.start")}</p>
       </Show>
 
@@ -272,6 +318,7 @@ export function AgentsView(props: { session: MountedSession }): JSX.Element {
                     session={props.session}
                     speeds={speeds}
                     row={row()}
+                    roots={rootsOf(id)}
                     collapsed={collapsedProjects[id] === true}
                     onToggle={() => toggleProject(id)}
                     shellsCollapsed={collapsedShells[id] === true}
@@ -290,16 +337,37 @@ export function AgentsView(props: { session: MountedSession }): JSX.Element {
   return <ClockContext.Provider value={clock}>{content}</ClockContext.Provider>
 }
 
+/** A worktree with the root agents that run in it, as a project groups them. */
+interface RootBucket {
+  directory: string
+  roots: AgentNode[]
+}
+
 /**
- * One project: a folding header with its name, path, branch and count, then its agents and, in their own folding
- * block, the shell commands running in it. A project whose agents all run in one worktree shows that worktree's
- * branch in the header and its agents directly below; any other project folds each worktree and the outside agents
- * on their own. The header badge counts agents only; the shells block carries the shell count.
+ * Decides how a project's roots group: one worktree when nothing runs outside it (merged into the project row),
+ * otherwise every worktree with roots and the outside roots on their own. Mirrors `visibleBuckets` for the tree.
+ */
+function visibleRootBuckets(
+  buckets: readonly RootBucket[],
+  outside: readonly AgentNode[],
+): { single?: RootBucket; nested?: RootBucket[]; outside: readonly AgentNode[] } {
+  const filled = buckets.filter((bucket) => bucket.roots.length > 0)
+  if (filled.length === 1 && outside.length === 0) return { single: filled[0], outside }
+  return { nested: filled, outside }
+}
+
+/**
+ * One project: a folding header with its name, path, branch and subagent count, then its agent forest and, in their
+ * own folding block, the shell commands running in it. A project whose roots all run in one worktree shows that
+ * worktree's branch in the header and its forest directly below; any other project folds each worktree and the
+ * outside roots on their own. The header badge counts running subagents (counts.ts); the shells block carries the
+ * shell count.
  */
 function ProjectSection(props: {
   session: MountedSession
   speeds: Speeds
   row: ProjectRow
+  roots: readonly AgentNode[]
   collapsed: boolean
   onToggle: () => void
   shellsCollapsed: boolean
@@ -323,18 +391,28 @@ function ProjectSection(props: {
       ? undefined
       : props.session.server.data.location.vcs.info({ directory })?.branch.current
   const groups = createMemo(() => {
-    const buckets: WorktreeBucket[] = []
-    let outside: SubagentActivity[] = []
-    for (const [directory, activities] of props.row.counts.byWorktree) {
-      if (activities.length === 0) continue
-      if (directory === OUTSIDE_WORKTREE) outside = activities
-      else buckets.push({ directory, activities })
+    const buckets: RootBucket[] = []
+    const outside: AgentNode[] = []
+    for (const entry of props.roots) {
+      // A root groups by the worktree its own directory falls in, like an activity did.
+      const matched =
+        entry.directory === undefined ? undefined : matchWorktree(entry.directory, props.row.worktrees)
+      if (matched === undefined) {
+        outside.push(entry)
+        continue
+      }
+      const bucket = buckets.find((candidate) => candidate.directory === matched)
+      if (bucket === undefined) buckets.push({ directory: matched, roots: [entry] })
+      else bucket.roots.push(entry)
     }
+    const running = (bucket: RootBucket): number =>
+      bucket.roots.reduce((sum, entry) => sum + entry.runningTotal, 0)
     buckets.sort((left, right) => {
-      if (left.activities.length !== right.activities.length) return right.activities.length - left.activities.length
+      const byRunning = running(right) - running(left)
+      if (byRunning !== 0) return byRunning
       return left.directory < right.directory ? -1 : left.directory > right.directory ? 1 : 0
     })
-    return visibleBuckets(buckets, outside)
+    return visibleRootBuckets(buckets, outside)
   })
   // The groups are rebuilt with every count. Key the render by directory and read the group inside the child.
   const nested = createMemo(() => groups().nested ?? [])
@@ -381,7 +459,7 @@ function ProjectSection(props: {
             {formatUSD(usage().cost, locale())}
           </span>
         </Show>
-        <span style="margin-left:auto;flex:none">
+        <span title={plural("agents.subagents", props.row.counts.total)} style="margin-left:auto;flex:none">
           <SubagentBadge count={props.row.counts.total} compact />
         </span>
       </button>
@@ -397,7 +475,7 @@ function ProjectSection(props: {
                     speeds={props.speeds}
                     root={root()}
                     directory={directory}
-                    activities={nestedGroupOf().get(directory)?.activities ?? []}
+                    roots={nestedGroupOf().get(directory)?.roots ?? []}
                     collapsed={props.worktreeCollapsed(keyOf(directory))}
                     onToggle={() => props.onToggleWorktree(keyOf(directory))}
                   />
@@ -408,7 +486,7 @@ function ProjectSection(props: {
                   session={props.session}
                   speeds={props.speeds}
                   root={root()}
-                  activities={groups().outside}
+                  roots={groups().outside}
                   collapsed={props.worktreeCollapsed(outsideKey())}
                   onToggle={() => props.onToggleWorktree(outsideKey())}
                 />
@@ -417,11 +495,11 @@ function ProjectSection(props: {
           }
         >
           {(single) => (
-            <ActivityList
+            <AgentTree
               session={props.session}
               speeds={props.speeds}
-              root={root()}
-              activities={single().activities}
+              roots={single().roots}
+              current={props.session.id}
             />
           )}
         </Show>
@@ -488,15 +566,15 @@ function ShellList(props: { shells: readonly ShellActivity[] }): JSX.Element {
 }
 
 /**
- * One foldable group of a project's agents: a worktree with its branch, or the agents outside every worktree. Its
- * header counts the agents and its list opens their sessions.
+ * One foldable group of a project's agents: a worktree with its branch, or the roots outside every worktree. Its
+ * header counts the running agents of the group and its forest opens their sessions.
  */
 function AgentGroup(props: {
   session: MountedSession
   speeds: Speeds
   root: string
   directory?: string
-  activities: readonly SubagentActivity[]
+  roots: readonly AgentNode[]
   collapsed: boolean
   onToggle: () => void
 }): JSX.Element {
@@ -507,6 +585,9 @@ function AgentGroup(props: {
       : props.session.server.data.location.vcs.info({ directory: props.directory })?.branch.current
   const title = () =>
     props.directory === undefined ? t("panel.outside") : worktreeLabel(props.root, props.directory)
+  // The badge keeps the panel's subagent meaning: a running root itself is not a subagent.
+  const running = () =>
+    props.roots.reduce((sum, root) => sum + root.runningTotal - (root.status === "running" ? 1 : 0), 0)
   return (
     <section style="display:flex;flex-direction:column;gap:0.2em">
       <button
@@ -530,89 +611,13 @@ function AgentGroup(props: {
             </span>
           )}
         </Show>
-        <span style="margin-left:auto;flex:none">
-          <SubagentBadge count={props.activities.length} compact />
+        <span title={plural("agents.subagents", running())} style="margin-left:auto;flex:none">
+          <SubagentBadge count={running()} compact />
         </span>
       </button>
       <Show when={!props.collapsed}>
-        <ActivityList
-          session={props.session}
-          speeds={props.speeds}
-          root={props.root}
-          activities={props.activities}
-        />
+        <AgentTree session={props.session} speeds={props.speeds} roots={props.roots} current={props.session.id} />
       </Show>
     </section>
-  )
-}
-
-function ActivityList(props: {
-  session: MountedSession
-  speeds: Speeds
-  root: string
-  activities: readonly SubagentActivity[]
-}): JSX.Element {
-  const ctx = usePlugin()
-  const locale = () => ctx.locale.locale()
-  // The view's clock ticks only while the panel is visible and agents run, so a hidden panel holds no timer.
-  const now = useNow(() => props.activities.length)
-  // The activities are rebuilt with every count and re-sorted on every read. Key the render by job id and read
-  // the activity inside the child, so a status change updates the existing buttons instead of recreating them.
-  const sorted = createMemo(() => sortActivities(props.activities))
-  const jobIDs = createMemo(() => sorted().map((activity) => activity.jobID))
-  const activityOf = createMemo(() => new Map(sorted().map((activity) => [activity.jobID, activity])))
-  return (
-    <ul style="list-style:none;margin:0;padding:0 0 0 0.75em;display:flex;flex-direction:column;gap:0.1em">
-      <For each={jobIDs()}>
-        {(jobID) => (
-          <Show when={activityOf().get(jobID)}>
-            {(activity) => (
-              <li>
-                <button
-                  type="button"
-                  onClick={() => openActivity(ctx, props.session, activity())}
-                  title={activity().description ?? activity().agent ?? activity().sessionID}
-                  style="box-sizing:border-box;display:flex;align-items:baseline;gap:0.4em;min-width:0;width:100%;padding:0.15em 0.35em;border:0;border-radius:4px;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer"
-                >
-                  <span style="flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600">
-                    {activity().agent ?? activity().jobID}
-                  </span>
-                  <Show when={activity().description}>
-                    <span style={`${muted};flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap`}>
-                      {activity().description}
-                    </span>
-                  </Show>
-                  <Show when={activity().started || activityLabel(props.root, activity())}>
-                    <Leader />
-                  </Show>
-                  <Show when={activity().started}>
-                    {(started) => (
-                      <span class="ow-elapsed">· {formatDuration(now() - started(), durationLabels())}</span>
-                    )}
-                  </Show>
-                  <Show when={movingSpeed(props.speeds.speed(activity().sessionID))}>
-                    {(reading) => (
-                      <span class="ow-metric" title={t("stats.speedHint")}>
-                        ⚡ {formatTokens(reading().tokensPerSecond, locale())}
-                      </span>
-                    )}
-                  </Show>
-                  <Show when={activityLabel(props.root, activity())}>
-                    {(label) => (
-                      <span
-                        title={activity().directory}
-                        style={`${muted};font-size:0.85em;flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap`}
-                      >
-                        · {label()}
-                      </span>
-                    )}
-                  </Show>
-                </button>
-              </li>
-            )}
-          </Show>
-        )}
-      </For>
-    </ul>
   )
 }

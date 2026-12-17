@@ -2,7 +2,10 @@ import type { Data } from "@opencode/client/solid"
 import { createKeyed } from "@opencode/plugin/gui"
 import type { Context } from "solid-js"
 import { createContext, createMemo, createSignal, onCleanup, untrack, useContext } from "solid-js"
-import type { GlobalCounts, ProjectCounts } from "./counts"
+import { readAgentTree } from "./agents/read"
+import type { AgentTree } from "./agents/tree"
+import { emptyAgentTree } from "./agents/tree"
+import type { CountsData, GlobalCounts, ProjectCounts } from "./counts"
 import { emptyGlobalCounts, emptyProjectCounts, OUTSIDE_WORKTREE, readGlobalCounts } from "./counts"
 import type { ProjectScope } from "./project"
 import { readShellStats } from "./stats/read"
@@ -42,6 +45,8 @@ export interface Aggregate {
   usage(scope: ProjectScope | undefined): TokenStats
   /** The server-wide token usage, cost and the sessions they cover. */
   tokens(): TokenStats
+  /** The agent forest of the server: primary sessions with their subagents, running counts included. */
+  agents(): AgentTree
   /** The running shell commands of the server, oldest first. */
   shells(): ShellActivity[]
   /** The job store failed while the shells were read; `shells()` is empty then. */
@@ -54,6 +59,7 @@ interface Snapshot {
   global: GlobalCounts
   tokens: TokenStats
   usageByProject: Map<string, TokenStats>
+  agents: AgentTree
   shells: ShellActivity[]
   shellsError: boolean
   projectByPath: Map<string, string>
@@ -63,6 +69,7 @@ const EMPTY_SNAPSHOT: Snapshot = {
   global: emptyGlobalCounts(),
   tokens: EMPTY_TOKEN_STATS,
   usageByProject: new Map(),
+  agents: emptyAgentTree(),
   shells: [],
   shellsError: false,
   projectByPath: new Map(),
@@ -124,13 +131,54 @@ function projectPaths(data: Data, sessions: ReturnType<Data["session"]["list"]>)
 
 /** One generation's snapshot: each store is read once, and a failing read degrades to its empty value. */
 function readSnapshot(data: Data): Snapshot {
-  // The stat reads share one session list; the global read walks the store itself.
+  // The stat reads share one session list; the counts and the agent tree share one read of the job store.
   const sessions = data.session.list()
+  const projectOfRoot = new Map<string, string | undefined>()
+  for (const session of sessions) if (!projectOfRoot.has(session.id)) projectOfRoot.set(session.id, session.projectID)
+  const jobs = data.job
+  let jobsByRoot = new Map<string, ReturnType<Data["job"]["list"]>>()
+  if (jobs !== undefined && typeof jobs.list === "function") {
+    try {
+      for (const session of sessions) {
+        // A root's job list already covers its whole subtree, so reading a child too would list the jobs twice.
+        if (session.parentID !== undefined) continue
+        const list = jobs.list(session.id)
+        if (list.length > 0) jobsByRoot.set(session.id, list)
+      }
+    } catch {
+      jobsByRoot = new Map()
+    }
+  }
+  // The counts read the job lists already gathered, through a job view, instead of listing the store again.
+  const countsData: CountsData = {
+    session: { list: () => sessions, get: (id) => data.session.get?.(id) },
+    job: { list: (id) => jobsByRoot.get(id) ?? [] },
+    project: { get: (id) => data.project?.get?.(id) },
+  }
   let global = emptyGlobalCounts()
   try {
-    global = readGlobalCounts(data)
+    global = readGlobalCounts(countsData)
   } catch {
     global = emptyGlobalCounts()
+  }
+  let agents = emptyAgentTree()
+  try {
+    agents = readAgentTree({
+      // The client's session keeps its model as `id`; the tree names it `modelID`.
+      sessions: sessions.map((session) => ({
+        ...session,
+        model:
+          session.model === undefined
+            ? undefined
+            : { providerID: session.model.providerID, modelID: session.model.id },
+      })),
+      jobsByRoot,
+      // An older server or a test store may lack the live status: everything then reads as idle.
+      statusOf: (id) => (typeof data.session.status === "function" ? data.session.status(id) : "idle"),
+      projectOfRoot: (id) => projectOfRoot.get(id),
+    })
+  } catch {
+    agents = emptyAgentTree()
   }
   let tokens = EMPTY_TOKEN_STATS
   let usageByProject = new Map<string, TokenStats>()
@@ -149,7 +197,7 @@ function readSnapshot(data: Data): Snapshot {
   } catch {
     shellsError = true
   }
-  return { global, tokens, usageByProject, shells, shellsError, projectByPath: projectPaths(data, sessions) }
+  return { global, tokens, usageByProject, agents, shells, shellsError, projectByPath: projectPaths(data, sessions) }
 }
 
 /** The most specific project directory containing one of the scope's directories, or undefined when none does. */
@@ -232,6 +280,7 @@ export function createAggregate(data: () => Data | undefined): Aggregate {
     usage: (scope) =>
       usageFromProjects(snapshot().tokens, snapshot().usageByProject, scope, snapshot().projectByPath),
     tokens: () => snapshot().tokens,
+    agents: () => snapshot().agents,
     shells: () => snapshot().shells,
     shellsError: () => snapshot().shellsError,
   }
@@ -248,6 +297,7 @@ const EMPTY_AGGREGATE: Aggregate = {
   project: (scope) => projectFromGlobal(emptyGlobalCounts(), scope),
   usage: (scope) => usageFromProjects(EMPTY_TOKEN_STATS, EMPTY_SNAPSHOT.usageByProject, scope),
   tokens: () => EMPTY_TOKEN_STATS,
+  agents: () => EMPTY_SNAPSHOT.agents,
   shells: () => [],
   shellsError: () => false,
 }
@@ -265,6 +315,7 @@ const live: Aggregate = {
   project: (scope) => current().project(scope),
   usage: (scope) => current().usage(scope),
   tokens: () => current().tokens(),
+  agents: () => current().agents(),
   shells: () => current().shells(),
   shellsError: () => current().shellsError(),
 }

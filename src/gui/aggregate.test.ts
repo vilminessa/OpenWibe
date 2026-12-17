@@ -196,6 +196,21 @@ describe("createAggregate", () => {
     })
   })
 
+  test("builds the agent tree from the same snapshot", () => {
+    withRoot(() => {
+      const aggregate = createAggregate(() => fakeData({ sessions, jobs, projects }))
+      const tree = aggregate.agents()
+      expect(tree.roots.map((root) => root.key).sort()).toEqual(["root1", "root2"])
+      const root1 = tree.byKey.get("root1")
+      expect(root1?.kind).toBe("primary")
+      expect(root1?.children.map((child) => child.key)).toEqual(["child1"])
+      expect(tree.byKey.get("child1")?.kind).toBe("subagent")
+      expect(tree.byKey.get("child1")?.status).toBe("running")
+      expect(tree.running).toBe(2)
+      expect(tree.runningSubagents).toBe(2)
+    })
+  })
+
   test("degrades to zeros and all sessions without the jobs and project stores", () => {
     withRoot(() => {
       const aggregate = createAggregate(() => fakeData({ sessions: [{ id: "root", projectID: "p1" }] }))
@@ -209,7 +224,7 @@ describe("createAggregate", () => {
     })
   })
 
-  test("reads the session store once per generation read plus the global walk", () => {
+  test("reads the session store once per generation", () => {
     let lists = 0
     const source = fakeData({ sessions, jobs, projects })
     const counting = {
@@ -229,8 +244,8 @@ describe("createAggregate", () => {
       aggregate.tokens()
       aggregate.shells()
       aggregate.project({ id: "p1" })
-      // One shared list for the snapshot, one inside the global walk; later reads hit the memo.
-      expect(lists).toBe(2)
+      // One shared list for the whole snapshot: the counts and the agent tree read it, and later reads hit the memo.
+      expect(lists).toBe(1)
     })
   })
 })
